@@ -1,4 +1,4 @@
-# QUICKSTART：克隆后直接部署（10 分钟版）
+# USAGE：部署后怎么用（10 分钟版）
 
 > 面向**第一次接触本项目**的人：从 `git clone` 到浏览器看到机器人状态。
 > 完整背景与配置项见 [README.md](README.md)；踩坑与排错见 [note/](note/README.md)。

@@ -1,21 +1,24 @@
 # Lite3 Robot Monitor
 
-  git config --global user.email "1904650862@qq.com"
-  git config --global user.name "jack"
-
-
 > **版本边界**：本目录是 `lite3` 笔记库保留的早期监控应用及前端原型，不是 103 主机功能复现仓库的完整当前部署版本。本目录有 `frontend/`，但没有下文历史说明中提到的 `deploy/` 和部分后端文件。部署 103 时请先核对 `/home/jack/lite3Code/lite3_robot_monitor/` 的实际文件及其文档；本库与代码库的对应关系见 [目录分工](../README.md)。
 
 把原先基于 **Python Tkinter** 的 Lite3 状态接收工具（`script/lite3_robot_state_receiver.py`）改造成 **前后端分离的 Web 监控系统**。
 
 > 通过浏览器访问监控页面，即可实时查看 Lite3 四足机器人通过 UDP 上报的状态数据。
 
-> **新人先读这里**
-> - 想快速部署 → [QUICKSTART.md](QUICKSTART.md)：克隆 → 构建 → 安装 → 验证，10 分钟版
-> - 部署踩坑与排错 → [note/](note/README.md)：按环境搭建 / 构建 / 通信 / 调试 / 运维分章，
->   每条含「现象 → 原因 → 解决 → 规避」
-
 ---
+
+## 文档导航（先看这里）
+
+| 我要… | 看 | 说明 |
+|---|---|---|
+| **装到新主机 / 换目录** | [`MIGRATION.md`](MIGRATION.md) | 统一格式（0~7 节）；`install.sh <目录> [TAG]` 原生支持指定路径 |
+| **第一次跑通、看看怎么用** | [`USAGE.md`](USAGE.md) | 10 分钟版：克隆 → 构建 → 装 → 验证；含模拟器兜底 |
+| **本页** | 架构、接口、模块职责、历史改造 | 二次开发或排查"为什么这么设计"时读 |
+| **历次改造记录** | [`note/`](note/) 与 [`docs/`](docs/) | 过程记录，不是当前行为规范 |
+
+> 三条铁律：① 端口 8000（HTTP）/43900（ROS 桥接）；② `LITE3_CTRL_INVERT_VEL_Y=true`
+> 的 drop-in 不在 `install.sh` 里，漏了会 Y 轴反向；③ 改代码后 `rsync` 覆盖即可，**别重跑 `install.sh`**（会重建 venv）。
 
 ## 一、架构总览
 

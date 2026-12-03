@@ -1,5 +1,15 @@
 # m20-ai-detect — M20 Pro 视频流 AI 识别采样工作空间
 
+> 以下内容以 **M20（GOS 104）** 为原始部署背景；换主机以 [`MIGRATION.md`](MIGRATION.md) 为准。
+
+| 我要… | 看 | 说明 |
+|---|---|---|
+| **装到新主机 / 换目录** | [`MIGRATION.md`](MIGRATION.md) | 统一格式（0~7 节）：`DEPLOY_DIR`/`APP_ID` 怎么改、预检、验收、回滚 |
+| **日常使用**（看检测、开采集、清理留存） | [`USAGE.md`](USAGE.md) | 面向使用者，不含部署 |
+| **为什么这么设计** | [`docs/`](docs/README.md) | 17 条 ADR + 两篇迁移手册（Lite3 / M20） |
+| **本页** | 能力总览与架构图 | 第一次接触先读这里，但**装机器以上面三份为准** |
+
+
 把 M20 Pro 机器人（AOS 上的前后广角相机 RTSP 流）抽帧后送给外部 AI 识别服务
 （`http://jsxy.aihyzh.com:30881`），结构化结果落 JSONL、原始帧进环形缓冲、命中告警规则留存证据帧。
 
@@ -37,6 +47,7 @@ AOS 196 (相机)                GOS 104 (本工程)                     公网
 
 ```
 m20-ai-detect/
+├── MIGRATION.md                    #   **安装到新主机（统一格式）**：指定目录/体检/安装/验收/回滚 + 迁移包与脱敏
 ├── USAGE.md                       # 使用手册：日常查看/服务管理/配置调整/JSONL 读取
 ├── pyproject.toml                 # 包元数据；dependencies = [] 刻意留空（见 ADR-002）
 ├── Makefile                       # 16 个常用目标：make help
@@ -127,8 +138,8 @@ m20-ai-detect/
     ├── ADR-015-卡片折叠.md          #   每卡 ▾ 折叠 + 顶栏全部折叠/展开；状态记 localStorage；折叠暂停轮询
     ├── ADR-016-通用视频源与设备适配.md #  Source 模型 / type:// URI / 三级发现器 / profile 文件（多机型通用化）
     ├── ADR-017-身份与命名.md        #   app_id 派生全部对外名字（unit/env/helper/sudoers/logrotate）；缺省 m20 字节级不变；migrate-rename.sh 改名迁移
-    ├── 部署到新M20.md              #   换机器部署手册：只传哪个子目录/路径四条硬要求/6 项必改配置/两种部署模式（推送 or 就地覆盖）/验收/回滚/已知坑
-    └── 迁移到Lite3.md              #   跨平台迁移手册：部署位选 103（120 无 ffmpeg）、复用 120 的 MediaMTX 流 rtsp+tcp://192.168.1.120:8554/test、APP_ID=lite3 身份隔离
+    ├── 迁移到Lite3.md              #   跨平台迁移手册：部署位选 103（120 无 ffmpeg）、复用 120 的 MediaMTX 流、APP_ID=lite3 身份隔离
+    └── 迁移到新M20.md              #   换另一套 M20（GOS）：只传哪个子目录/路径四条硬要求/6 项必改配置/两种部署模式/验收/回滚
 ```
 
 ### 运行时数据目录（部署后由 `Store` 自动创建，已 gitignore）
@@ -173,7 +184,7 @@ m20-ai-detect/
 
 **部署期还有一层**（不参与运行时）：`deploy/site.env` —— 在开发机上把目标机/相机源/端口一次填好，
 `install.sh` 调用 `deploy/render_env.py` 把它渲染成第 2 层再上传（首次自动写；已有则需 `--with-env`，
-会先备份）。详见 `docs/部署到新M20.md` §3.5。
+会先备份）。详见 `docs/迁移到新M20.md` §3.5。
 
 常用变量（完整列表见 `deploy/m20-ai-detect.env.example` 注释）：
 
