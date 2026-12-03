@@ -14,7 +14,7 @@ set -euo pipefail
 OUT="${1:-lite3-monitor-deploy.tar.gz}"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d)"
-PKG="$TMP_DIR/lite3_robot_monitor"
+PKG="$TMP_DIR/pkg"        # 打成不带顶层目录的包：解到哪，哪就是安装目录
 
 mkdir -p "$PKG"
 
@@ -49,7 +49,7 @@ fi
 find "$PKG" -type d -name "__pycache__" -prune -exec rm -rf {} + 2>/dev/null || true
 find "$PKG" -type d -name ".venv" -prune -exec rm -rf {} + 2>/dev/null || true
 
-tar -czf "$OUT" -C "$TMP_DIR" lite3_robot_monitor
+tar -czf "$OUT" -C "$PKG" .   # 无顶层目录：tar xzf pkg.tgz -C <目标目录> 直接把内容铺进去
 rm -rf "$TMP_DIR"
 
 SIZE="$(du -h "$OUT" 2>/dev/null | awk '{print $1}')"

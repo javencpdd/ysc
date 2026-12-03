@@ -44,19 +44,15 @@ cd frontend && npm install && npm run build && cd ..
 # 打包（自动剔除 node_modules，几百 MB → 几十 KB）
 bash deploy/pack.sh
 
-# 上传到 103（/home/test 是上传落地点，也是本机源码树所在地）
+# 上传到 103
 scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/home/test/
 ```
 
-> **为什么传到 `/home/test/` 而不是 `/tmp/`？**
-> `/home/test` 是 103 上的工作区（属主就是 `ysc`），压缩包解压后得到
-> **`/home/test/lite3_robot_monitor`** —— 这份**本机源码树**后续还要用于
-> 日常增量更新（从第 7 节的 rsync 可以看出：就是把它同步到 `/home/test/monitor`）。
-> 放在 `/tmp` 也行（同样可写、挂在磁盘），但 `/tmp` 会被系统清理，
-> 源码树就没了，之后想增量更新还得再传一次。
+> **包内没有顶层目录**：`tar xzf` 到哪个目录，哪个目录就是安装目录（同时也是源码树）。
+> 传 `/home/test/` 是落在持久盘上（`/tmp` 会被清理）；但**不要直接把压缩包解到 `/home/test`**
+> —— 那会把 `backend/`、`deploy/` 铺散在家目录里，务必用 `-C` 指到安装目录。
 >
-> ⚠️ 反过来，**`install.sh` 的安装目录不要写成 `/tmp`** —— 会被清理，
-> 服务跑几次就没了。运行目录请用 `/home/test/monitor` 这类持久路径。
+> ⚠️ `install.sh` 的安装目录同样不能是 `/tmp`：服务跑几次目录就没了。
 
 > 如果 `frontend/` 下没有 `dist`，`pack.sh` 会警告"未发现 frontend/dist"——
 > 此时装完只有 API、没有页面。**先 `npm run build` 再打包**，顺序不能反。
@@ -67,8 +63,9 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/home/test/
 
 ```bash
 ssh ysc@192.168.1.103
-cd /tmp && tar xzf lite3-monitor-deploy.tar.gz
-sudo bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+sudo mkdir -p /home/test/monitor
+sudo tar xzf /home/test/lite3-monitor-deploy.tar.gz -C /home/test/monitor
+cd /home/test/monitor && sudo bash deploy/install.sh /home/test/monitor
 ```
 
 脚本会自动：建虚拟环境 → 装依赖 → 拷贝后端与前端产物 → **抓包自检** → 注册 systemd 并启动。
@@ -77,7 +74,7 @@ sudo bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
 内网 pip 源较慢时：
 
 ```bash
-PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple sudo -E bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+cd /home/test/monitor && PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple sudo -E bash deploy/install.sh /home/test/monitor
 ```
 
 ---

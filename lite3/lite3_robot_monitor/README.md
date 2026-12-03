@@ -182,15 +182,15 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/home/test/
 
 # ── 103 侧：解压并安装（自动建 venv、装依赖、抓包自检、注册 systemd 并启动）──
 ssh ysc@192.168.1.103
-cd /home/test && tar xzf lite3-monitor-deploy.tar.gz
-sudo bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+sudo mkdir -p /home/test/monitor && sudo tar xzf lite3-monitor-deploy.tar.gz -C /home/test/monitor
+cd /home/test/monitor && sudo bash deploy/install.sh /home/test/monitor
 ```
 
 内网 pip 源：
 
 ```bash
 PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple \
-  sudo -E bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+  cd /home/test/monitor && sudo -E bash deploy/install.sh /home/test/monitor
 ```
 
 安装脚本只做「安装与注册」，**不改动** `transfer_ros2`、`jy_exe` 及任何现有配置。
@@ -339,8 +339,8 @@ cd frontend && npm run build && cd ..     # 必须先构建，否则 103 上前�
 bash deploy/pack.sh
 scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/home/test/
 # 103 上
-cd /home/test && tar xzf lite3-monitor-deploy.tar.gz
-sudo bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+sudo mkdir -p /home/test/monitor && sudo tar xzf lite3-monitor-deploy.tar.gz -C /home/test/monitor
+cd /home/test/monitor && sudo bash deploy/install.sh /home/test/monitor
 ```
 
 > ⚠️ `install.sh` 会 `rm -rf $TARGET/frontend` 再拷贝新 `dist`；
@@ -422,9 +422,9 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/home/test/
 #    解压出的 /home/test/lite3_robot_monitor 即「本机源码树」，
 #    后续增量更新就是从它 rsync 到 /home/test/monitor（见 4.4.3）
 ssh ysc@192.168.1.103
-cd /home/test && tar xzf lite3-monitor-deploy.tar.gz
+sudo mkdir -p /home/test/monitor && sudo tar xzf lite3-monitor-deploy.tar.gz -C /home/test/monitor
 cd /tmp && tar xzf lite3-monitor-deploy.tar.gz
-sudo bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+cd /home/test/monitor && sudo bash deploy/install.sh /home/test/monitor
 ```
 
 内网 pip 源：

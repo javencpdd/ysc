@@ -47,8 +47,8 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/tmp/
 ```bash
 # 在 103 上
 ssh ysc@192.168.1.103
-cd /tmp && tar xzf lite3-monitor-deploy.tar.gz
-sudo bash lite3_robot_monitor/deploy/install.sh /home/test/monitor
+sudo mkdir -p /home/test/monitor && sudo tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/test/monitor
+cd /home/test/monitor && sudo bash deploy/install.sh /home/test/monitor
 ```
 
 ### 方式 B：直接传目录
@@ -220,10 +220,10 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/tmp/
 
 # —— 103 上 ——
 ssh ysc@192.168.1.103
-cd /tmp && tar xzf lite3-monitor-deploy.tar.gz
+sudo mkdir -p /home/test/monitor2 && sudo tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/test/monitor2
 # ⚠️ 第二个参数 2 是 TAG 后缀，务必带上：
 #    不带就等价于安装到默认目录 /home/test/monitor，会动到正在运行的旧实例
-sudo bash /tmp/lite3_robot_monitor/deploy/install.sh /home/test/monitor2 2
+cd /home/test/monitor2 && sudo bash deploy/install.sh /home/test/monitor2 2
 ```
 
 > 若 103 无法访问 PyPI 导致依赖装不上，用离线轮子：
