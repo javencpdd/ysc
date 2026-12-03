@@ -1,126 +1,227 @@
 # ai-detect 安装到新 Lite3 主机
 
 > 统一格式：与 yolo8、monitor 同序（速览 / 前提 / 指定目录 / 体检 / 安装 / 验收 / 回滚 / 关系）；
-> monitor 因目录只是脚本参数，其「指定目录」节并入安装章。另两份：
-> [`../../lite3/yolo8/MIGRATION.md`](../../lite3/yolo8/MIGRATION.md)｜
+> 另两份：[`../../lite3/yolo8/MIGRATION.md`](../../lite3/yolo8/MIGRATION.md)｜
 > [`../../lite3/lite3_robot_monitor/MIGRATION.md`](../../lite3/lite3_robot_monitor/MIGRATION.md)。
-> 本文件讲"怎么装到指定目录"；逐条实测与权衡见 [`docs/迁移到Lite3.md`](docs/迁移到Lite3.md)。
+> 本文件是"手动迁移"的逐步操作；逐条实测与权衡见 [`docs/迁移到Lite3.md`](docs/迁移到Lite3.md)。
 
 ## 0. 一页速览
 
 | 项 | 值 |
 |---|---|
-| 组件 | 云端 AI 检测：抽帧采样器（常驻）+ 可视化控制台（含相机预览、留存、文件浏览） |
-| 端口 | **5050**（控制台）、无其它监听 |
-| 默认目录 | `/home/djw/m20-ai-detect`（历史值；新机建议 `/home/<用户>/<APP_ID>-ai-detect`） |
-| 可改 | ✅ `deploy/site.env` 里 `DEPLOY_DIR` / `DEPLOY_HOST` / `APP_ID` 三个键，**原生支持** |
-| 运行用户 | 部署时的登录用户（`SUDO_USER` / 当前用户），unit 按它渲染 |
-| 自启 | 控制台 unit 自启；**采集默认关闭**，由网页开关或 `aiDetect collect on` 启动 |
-| 前置 | Python ≥3.6（**零第三方依赖**）+ `ffmpeg` + 能访问 AI 服务 |
-| 验收 | `curl -o /dev/null -w '%{http_code}' http://127.0.0.1:5050/` → 200 |
+| 组件 | 抽帧采样器（常驻，默认关闭）+ 可视化控制台（5050） |
+| 运行主机与账号 | `192.168.1.103`，用 `ysc` 登录并运行服务 |
+| 安装目录 | `/home/djw/lite3-ai-detect`（代码与采集数据同目录） |
+| 视频源 | 120 的 MediaMTX：`rtsp://192.168.1.120:8554/test` |
+| 控制台 | `http://192.168.1.103:5050/` |
+| 端口 | 5050（控制台），无其它监听 |
+| 可改 | ✅ 目录/身份全靠 `deploy/site.env` 的 `DEPLOY_DIR`、`APP_ID`（§2） |
+| 自启 | **两项服务装完都是 `disabled`**：控制台要手动 enable，采集器要手动开 |
+| 验收 | `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5050/` → `200` |
+
+流程顺序：**先在 103 检查环境与目录 → 从开发机上传 → 回 103 安装服务 → 验收**。120 始终只负责提供 RTSP。
 
 ## 1. 前提
 
-| 项 | 要求 | 怎么确认 |
+| 项 | 要求 | 说明 |
 |---|---|---|
-| Python | ≥ 3.6（标准库，无 pip 依赖） | `python3 -V` |
-| ffmpeg | 已安装（抽帧用） | `ffmpeg -version \| head -1` |
-| 相机源 | 目标机能取到一帧 RTSP | `ffmpeg -rtsp_transport tcp -i <url> -frames:v 1 -f null -` |
-| AI 服务 | 能访问 `M20AI_AI_BASE` | `curl -m 8 -o /dev/null -w '%{http_code}' http://jsxy.aihyzh.com:30881/` |
-| 端口 | 5050 空闲 | `ss -ltn \| grep :5050` |
-| sudo | 装 unit / logrotate 需要（103 的 ysc **非免密**） | `sudo -n true; echo $?` |
+| Python | 3.8 及以上，**用系统 `python3`** | 运行部分只用标准库，无需 pip 安装 |
+| FFmpeg | `ffmpeg` + `ffprobe` 可用 | 抽帧与抓单帧自检 |
+| 视频源 | 103 能取到 120 的 RTSP 一帧 | MediaMTX 需在推流；不推则取不到帧 |
+| AI 服务 | 能访问 `M20AI_AI_BASE`（默认 `http://jsxy.aihyzh.com:30881`） | 不通时采样器会积压 `spool/` |
+| 端口 | 5050 空闲 | 被占用就先确认监听者，或改端口并同步改验收地址 |
+| sudo | **需要口令**（非免密），交互式输入 | `bootstrap.sh` / `console-bootstrap.sh` 会调用 |
+| 初始状态 | 首次安装用**空目录** | 已有文件先 `ls -la` 核对内容与属主 |
 
 ## 2. 指定安装目录
 
-**改一处即可**——`deploy/site.env`（在开发机上填，部署脚本把它推到目标机）：
+目录由 `deploy/site.env` 的 `DEPLOY_DIR` 决定（**只此一处**），代码与采集数据（`raw/ results/ saved/ spool/`）都在它下面，不支持源码与数据分离。
 
-```ini
-# ---------- 部署身份（ADR-017：改名只改这一行）----------
-APP_ID=lite3                  # 决定 unit 名与 env 文件名：lite3-ai-detect / lite3-ai-console
-
-# ---------- 目标机 ----------
-DEPLOY_HOST=ysc@192.168.1.103 # SSH 目标（可写别名）
-DEPLOY_DIR=/home/djw/lite3-ai-detect   # ← 安装目录，改这里就是换目录
+```dotenv
+APP_ID=lite3                              # 决定 unit 名 lite3-ai-detect / lite3-ai-console
+DEPLOY_HOST=ysc@192.168.1.103
+DEPLOY_DIR=/home/djw/lite3-ai-detect      # ← 改这里就是换目录
 ```
 
-| 键 | 作用 | 影响面 |
-|---|---|---|
-| `DEPLOY_DIR` | 安装根目录（代码 + `raw/ results/ saved/ spool/ log/`） | 所有路径都从它派生，**只有这一处** |
-| `APP_ID` | 部署身份：unit 名、env 文件名、控制台标题、sudoers | 改名会换 service 名，先停旧的再装 |
-| `DEPLOY_HOST` | 目标机 SSH | 不影响目标机内部布局 |
-
-**路径要求**：绝对路径、无空格、无 `#`/`&`、不放 `/tmp`；目录属主会 chown 给运行用户。
-
-> ⚠️ 本文件与另外两个组件的差别：ai-detect **代码与数据同目录**（`raw/ results/ saved/` 都长在
-> `DEPLOY_DIR` 下），不支持"源码一处、数据另一处"。要分离需改代码，不建议。
-
-## 3. 环境体检（在目标机上执行）
-
-以下命令在**目标机**上跑（`preflight.sh` 标了【主机上执行】；从开发机远程跑也可以，但它检的是目标机）。
-只读，不传文件、不重启：
+由 `ysc` 创建并确认可写（同步、解压、后续更新都用这个账号）：
 
 ```bash
-bash deploy/preflight.sh                 # 常规
-bash deploy/preflight.sh --strict        # CI/交付验收：WARN 也算不通过
-# 输出：host/user/os/python/ffmpeg/磁盘/内存/服务状态/项目目录/5050 监听数
+mkdir -p /home/djw/lite3-ai-detect
+test -w /home/djw/lite3-ai-detect && ls -ld /home/djw/lite3-ai-detect
 ```
 
-它会给出 `host/user/os/python/ffmpeg/磁盘/内存/服务状态/项目目录/5050 监听数`；
-连通性、主机名、公钥问题会分类提示。
+若 `ysc` 无权在 `/home/djw` 下创建，只为这次安装建目录：
+
+```bash
+sudo install -d -m 0750 -o "$(id -un)" -g "$(id -gn)" /home/djw/lite3-ai-detect
+```
+
+**路径要求**：绝对路径、无空格、不放 `/tmp`（会被清理）；属主必须是运行用户。
+若目录里已有文件，先 `ls -la /home/djw/lite3-ai-detect` 核对——部署只动这个目录、第 4 节的服务与辅助配置。
+
+## 3. 环境体检（在 103 上）
+
+```bash
+hostname; id -un                                    # 期望 ysc
+python3 -V                                          # ≥3.8
+command -v ffmpeg ffprobe                           # 两个都要有
+ss -ltn '( sport = :5050 )'                         # 首次安装应只有表头
+df -h /home/djw
+
+# 取一帧验证视频链路（不落盘）
+timeout 15s ffmpeg -hide_banner -nostdin -rtsp_transport tcp \
+  -i rtsp://192.168.1.120:8554/test -frames:v 1 -f null -
+```
+
+判读：
+
+| 现象 | 含义 |
+|---|---|
+| 输出 `frame=    1` 后退出 | ✅ 视频链路正常 |
+| `timeout` 返回 `124` | 超时：先查 103→120 网络与 MediaMTX 是否在推流 |
+| `ss` 有监听 | 5050 被占用：确认监听者，或改端口（同时改 §0 的验收地址） |
+
+> 别用 `curl http://…:8554` 探 RTSP 端口——8554 是 RTSP，curl 会等到超时返回 `000`。
 
 ## 4. 安装
 
-```bash
-# ① 开发机：填好 deploy/site.env（见 §2），然后一键部署
-bash deploy/install.sh                  # 传文件 + 装 unit + 起控制台
-bash deploy/install.sh --no-restart     # 只装不重启（推荐首次）
-bash deploy/install.sh --app-id lite3   # 临时覆盖 APP_ID
+### 4.1 方式 A：脚本同步（推荐）
 
-# ② 目标机：初始化（只做一次）
-ssh ysc@192.168.1.103
-cd /home/djw/lite3-ai-detect && bash deploy/bootstrap.sh
-bash deploy/console-bootstrap.sh        # 控制台 unit + sudoers helper
+开发机在 `common/ai-detect` 根目录，先复制配置模板并编辑（`M20AI_SOURCES` 不存在就新增，**值两侧保留单引号**）：
+
+```bash
+cp deploy/site.env.example deploy/site.env
 ```
 
-| 脚本 | 用途 |
+```dotenv
+APP_ID=lite3
+DEPLOY_HOST=ysc@192.168.1.103
+DEPLOY_DIR=/home/djw/lite3-ai-detect
+M20AI_SOURCES='main=rtsp+tcp://192.168.1.120:8554/test|fps=1'
+M20AIC_PORT=5050
+```
+
+先只读检查、再同步（`deploy/site.env` 留在开发机）：
+
+```bash
+bash deploy/install.sh --check          # 核对目标主机、账号、APP_ID、目录
+bash deploy/install.sh --no-restart     # 同步代码 + 首次生成两份 env + 远端导入自检
+```
+
+> 开发机用 WSL 时确认密钥可用；Git Bash 里 Python 叫 `python` 时，两行前各加 `PYTHON=python`。
+> 报 `Permission denied (publickey)` 就走方式 B。
+
+### 4.2 方式 B：SCP 手动上传
+
+```bash
+# 开发机：打包源码（排除 site.env 与缓存）
+archive_dir=$(mktemp -d) &&
+  tar --exclude='deploy/site.env' --exclude='__pycache__' \
+    -czf "$archive_dir/lite3-ai-detect-src.tar.gz" src webconsole deploy pyproject.toml &&
+  scp "$archive_dir/lite3-ai-detect-src.tar.gz" ysc@192.168.1.103:/home/djw/lite3-ai-detect/
+```
+
+```bash
+# 103：用 ysc 解包并生成两份运行配置（已存在则不覆盖）
+cd /home/djw/lite3-ai-detect && (
+  set -e
+  tar -xzf lite3-ai-detect-src.tar.gz
+  umask 077
+  if [ ! -e lite3-ai-detect.env ]; then
+    python3 deploy/render_env.py --site deploy/profiles/lite3-single.env \
+      --kind detect --app-id lite3 --base-dir "$PWD" --out lite3-ai-detect.env
+  fi
+  if [ ! -e lite3-ai-console.env ]; then
+    python3 deploy/render_env.py --site '' \
+      --kind console --app-id lite3 --base-dir "$PWD" --out lite3-ai-console.env
+  fi
+)
+```
+
+- 换相机 / 换 AI 服务 → 改 `lite3-ai-detect.env` 的 `M20AI_SOURCES` / `M20AI_AI_BASE`
+- 改端口 / 设访问令牌 → 改 `lite3-ai-console.env` 的 `M20AIC_PORT` / `M20AIC_TOKEN`
+- 令牌留空时，**能访问 5050 的客户端即可调用 API**（内网除外请设令牌）
+
+### 4.3 注册服务并启动
+
+交互式 SSH 登录 103，用 `ysc` 执行（脚本会调 `sudo`，按提示输口令）：
+
+```bash
+cd /home/djw/lite3-ai-detect &&
+  bash deploy/bootstrap.sh &&
+  bash deploy/console-bootstrap.sh
+```
+
+| 脚本 | 做什么 |
 |---|---|
-| `install.sh` | 主入口：推送 `DEPLOY_DIR`、渲染 env 与 unit、装到 `/etc/systemd/system` |
-| `bootstrap.sh` | 目标机侧初始化（采集侧常驻与日志） |
-| `console-bootstrap.sh` | 控制台 unit + `m20-ai-console-helper` + sudoers |
-| `preflight.sh` | 只读体检（§3） |
-| `render_units.py` / `render_env.py` | 逻辑内核：把 `site.env` 渲染成 unit 与 env（调试时单独跑） |
+| `bootstrap.sh` | 建采集目录、装 `lite3-ai-detect.service` 与日志轮转、跑 `doctor` 检查相机/AI 服务/存储（`FAIL` 就按提示修完重跑）。**此处 unit 已装但采集器未启动** |
+| `console-bootstrap.sh` | 装 `lite3-ai-console.service`、控制台 helper、sudoers 白名单、`aiDetect` 命令，启动控制台并自检 HTTP |
+
+> 新装服务**默认不开机自启**。希望重启后自动打开控制台：验收通过后再
+> `sudo systemctl enable lite3-ai-console.service`。脚本会保留已安装服务原有的自启设置。
 
 ## 5. 验收
 
+先在 103 跑四条，首次安装应依次得到 `200`、`active`、`inactive`、两行 `disabled`：
+
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5050/       # 200
-systemctl is-active lite3-ai-console                                   # active
-ss -lntp | grep :5050
-# 采集是否在跑（默认关闭，属正常）
-bash deploy/aiDetect status 2>/dev/null || echo "用控制台『采集开关』或 aiDetect collect on"
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5050/
+systemctl is-active lite3-ai-console.service
+systemctl is-active lite3-ai-detect.service
+systemctl is-enabled lite3-ai-console.service lite3-ai-detect.service
 ```
 
-页面打开后：相机画面卡能看到流（多选相机、刷新频率可调）、指标卡显示 `raw+results+saved+spool` 占用。
+再从同网段打开 `http://192.168.1.103:5050/`，按需输入令牌，在「视频源与采集」核对 `main` 地址并看预览。
+要验证检测，用网页开关或命令行（**必须显式给安装目录**）：
+
+```bash
+M20AI_BASE_DIR=/home/djw/lite3-ai-detect aiDetect collect on
+M20AI_BASE_DIR=/home/djw/lite3-ai-detect aiDetect status
+sudo journalctl -u lite3-ai-detect.service -n 50 --no-pager
+```
+
+确认 `main` 有新帧、检测结果持续更新。测完 `aiDetect collect off` 关掉采集。
+
+| 现象 | 处置 |
+|---|---|
+| 页面能开但预览失败 | 重跑 §3 的 ffmpeg 取帧命令 |
+| 预览正常但没有检测结果 | 查采集状态、`M20AI_AI_BASE`、采集日志 |
+| 控制台起不来 | `sudo journalctl -u lite3-ai-console.service -n 50 --no-pager` |
 
 ## 6. 更新与回滚
 
-```bash
-# 更新代码（保留数据）
-bash deploy/install.sh --no-restart && ssh ysc@192.168.1.103 'sudo systemctl restart lite3-ai-console'
+**更新**（开发机）：`--no-restart` 默认保留远端两份运行配置与采集数据。
 
-# 卸载（保留数据）/ 彻底删
-bash deploy/install.sh --delete              # 按 unit 名卸载，问一次确认
+```bash
+bash deploy/install.sh --no-restart
+# 只有要用本地 site.env 覆盖远端两份配置时才加 --with-env
+# （加之前确认现场的视频源、令牌、留存设置都已写回本地配置）
 ```
-批量清理（含 yolo8/monitor）见 [`../../lite3/tools/lite3-service-clean/`](../../lite3/tools/lite3-service-clean/README.md)。
+
+同步成功后回 103 重启当前运行的服务；**采集器原来关着就仍关着**：
+
+```bash
+sudo systemctl try-restart lite3-ai-console.service lite3-ai-detect.service
+```
+
+备份位置：项目下 `.backup/code-*.tar.gz` 与根目录 `*.env.bak-*`。
+代码包覆盖 `src/`、`deploy/`、`Makefile`、`pyproject.toml`；若本次也更新了 `webconsole/`，
+**恢复时要与代码同版本**。
+
+**停用**（保留数据）：
+
+```bash
+sudo systemctl disable --now lite3-ai-console.service lite3-ai-detect.service
+```
 
 ## 7. 与其它组件的关系
 
 | 组件 | 关系 |
 |---|---|
-| `../../lite3/yolo8/` | **无依赖**，但两者可同时消费同一路 RTSP（相机允许多客户端） |
-| `../../lite3/lite3_robot_monitor/` | 无依赖；端口不冲突（5050 vs 8000/8090） |
-| 120 的 MediaMTX | 相机源；`DEPLOY_DIR/…` 里的 `source` 配置指向 `rtsp://192.168.1.120:8554/test` |
-| AI 服务 | 外部 HTTP 服务（`M20AI_AI_BASE`）；不通时采样器会积压 `spool/`，注意磁盘 |
+| 120 的 MediaMTX | 提供 RTSP 源；103 只做抽帧 + 访问 `M20AI_AI_BASE` |
+| [`../../lite3/yolo8/MIGRATION.md`](../../lite3/yolo8/MIGRATION.md) | 独立组件；两套一起拉同一路 RTSP 时，确认源端支持多客户端 |
+| [`../../lite3/lite3_robot_monitor/MIGRATION.md`](../../lite3/lite3_robot_monitor/MIGRATION.md) | 独立组件，端口 8000/43900，不冲突 |
+| [`../../lite3/tools/lite3-service-clean/README.md`](../../lite3/tools/lite3-service-clean/README.md) | 批量清理旧服务 |
 
-> 相关：[`README.md`](README.md)（能力与 ADR 索引）｜[`USAGE.md`](USAGE.md)（日常使用）
-> ｜[`docs/迁移到Lite3.md`](docs/迁移到Lite3.md)（逐条实测与代价）｜[`docs/迁移到新M20.md`](docs/迁移到新M20.md)（M20 版对照）
+> 其它文档：[`README.md`](README.md) 组件介绍｜[`USAGE.md`](USAGE.md) 日常操作
+> ｜[`docs/迁移到Lite3.md`](docs/迁移到Lite3.md) 历史实测｜[`docs/迁移到新M20.md`](docs/迁移到新M20.md) M20 对照
