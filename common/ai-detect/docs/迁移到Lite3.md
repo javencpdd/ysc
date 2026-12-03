@@ -92,28 +92,26 @@ cd common/ai-detect
 cp deploy/site.env.example deploy/site.env
 ```
 
-按 Lite3 填（其余留空 = 用模板默认）：
+按当前 Lite3 模板核对以下配置。安装目录和首次验收以 [迁移说明](../MIGRATION.md) 为准。
 
 ```bash
 # ---------- 部署身份（ADR-017：改名只改这一行）----------
 APP_ID=lite3
-M20AI_PLATFORM_NAME=Lite3 · 单目
+PLATFORM_NAME='Lite3 · 单目'
 
 # ---------- 目标机 ----------
 DEPLOY_HOST=ysc@192.168.1.103
-DEPLOY_DIR=/home/ysc/lite3-ai-detect
+DEPLOY_DIR=/home/djw/lite3-ai-detect
 
-# ---------- 视频源（ADR-016：任意 N 路，设了即覆盖旧两槽位）----------
-# main = 120 上 MediaMTX 已发布的相机流；aux 留 |off 占位，将来加相机不用改语法
-M20AI_SOURCES=main=rtsp+tcp://192.168.1.120:8554/test|fps=1;aux=rtsp+tcp://192.168.1.120:8554/test2|off
+# ---------- 视频源 ----------
+RTSP01='rtsp+tcp://192.168.1.120:8554/test|fps=1'
 
 # ---------- 采集与留存 ----------
-M20AI_FPS=1
-M20AI_SAVE_MODE=alert
-M20AI_SPOOL_MAX_FILES=600
+SAVE_MODE=alert
+SPOOL_MAX_FILES=600
 
 # ---------- 控制台 ----------
-M20AIC_PORT=5050
+CONSOLE_PORT=5050
 ```
 
 要点：
@@ -230,7 +228,7 @@ grep -v '^M20AI_SOURCES=' deploy/profiles/lite3-single.env >> lite3-ai-detect.en
 
 ```bash
 # ① 门禁（doctor 全绿）
-ssh ysc@192.168.1.103 'cd /home/ysc/lite3-ai-detect && set -a && . ./lite3-ai-detect.env && set +a && PYTHONPATH=src python3 -m m20_ai_detect doctor'
+ssh ysc@192.168.1.103 'cd /home/ysc/lite3-ai-detect && set -a && . ./lite3-ai-detect.env && set +a && PYTHONPATH=src python3 -m ai_detect doctor'
 
 # ② 服务状态
 ssh ysc@192.168.1.103 'systemctl is-active lite3-ai-detect lite3-ai-console'

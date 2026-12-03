@@ -5,9 +5,9 @@ import tempfile
 import time
 import unittest
 
-from m20_ai_detect import snapshot
-from m20_ai_detect.capture import build_snapshot_cmd
-from m20_ai_detect.config import Camera, Config
+from ai_detect import snapshot
+from ai_detect.capture import build_snapshot_cmd
+from ai_detect.config import Camera, Config
 
 
 def _jpeg(size=2048, fill=b"x"):

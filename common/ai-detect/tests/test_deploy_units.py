@@ -118,6 +118,35 @@ class TestRenderEnv(unittest.TestCase):
         self.assertIn("M20AIC_BASE_DIR=/home/user/x", text)
         self.assertIn("M20AIC_ENV_FILE=/home/user/x/m20-ai-detect.env", text)
 
+    def test_numbered_rtsp_sources_and_site_fields(self):
+        site = (
+            "rtsp01='rtsp+tcp://camera-a:8554/live?x=1&y=2|fps=1'\n"
+            "RTSP02=rtsp://camera-b:8554/live|off\n"
+            "RTSP03=\n"
+            "AI_BASE=http://ai-host:8080\n"
+            "CONSOLE_PORT=6060\n"
+            "CONSOLE_TOKEN=test-token\n"
+        )
+        detect = active_lines(render_env_text(site))
+        self.assertIn(
+            "M20AI_SOURCES='rtsp01=rtsp+tcp://camera-a:8554/live?x=1&y=2|fps=1;"
+            "rtsp02=rtsp://camera-b:8554/live|off'",
+            detect,
+        )
+        self.assertIn("M20AI_AI_BASE=http://ai-host:8080", detect)
+        self.assertFalse(any(line.startswith(("RTSP", "CONSOLE_", "M20AIC_TOKEN=")) for line in detect))
+
+        console = active_lines(render_env_text(site, kind="console"))
+        self.assertIn("M20AIC_PORT=6060", console)
+        self.assertIn("M20AIC_TOKEN=test-token", console)
+        self.assertFalse(any(line.startswith(("RTSP", "M20AI_SOURCES=", "AI_BASE=")) for line in console))
+
+    def test_numbered_rtsp_rejects_source_delimiter_in_url(self):
+        rc, text, err = render_env("RTSP01='rtsp://camera:8554/live;extra'\n")
+        self.assertEqual(rc, 2)
+        self.assertFalse(text)
+        self.assertIn("RTSP01", err)
+
     def test_header_marks_generated(self):
         text = render_env_text("DEPLOY_DIR=/home/user/x\n")
         self.assertTrue(text.startswith("# 由 deploy/render_env.py 生成"), text.splitlines()[0])
@@ -154,7 +183,12 @@ class TestRenderEnvIdentity(unittest.TestCase):
         )
         for kind in ("detect", "console"):
             for site in sites:
-                out = _run(legacy, ["--kind", kind, "--site", _write_site(site)], text=True)
+                site_path = _write_site(site)
+                self.addCleanup(os.unlink, site_path)
+                out = _run(legacy, [
+                    "--kind", kind, "--site", site_path,
+                    "--template", f"deploy/ai-{kind}.env.example",
+                ], text=True)
                 self.assertEqual(out.returncode, 0, out.stderr)
                 old = out.stdout.replace("\r\n", "\n").encode("utf-8")
                 self.assertEqual(old, render_env_bytes(site, kind=kind),
@@ -201,9 +235,9 @@ class TestRenderEnvIdentity(unittest.TestCase):
 # ---------------------------------------------------------------- unit 渲染
 class TestRenderUnits(unittest.TestCase):
     def test_default_render_matches_committed_units(self):
-        """仓库里的 m20-ai-*.service 必须能由模板重新渲染出来（防模板漂移）。"""
-        for kind, fname in (("detect", "m20-ai-detect.service"),
-                            ("console", "m20-ai-console.service")):
+        """仓库里的 ai-*.service 必须能由模板重新渲染出来（防模板漂移）。"""
+        for kind, fname in (("detect", "ai-detect.service"),
+                            ("console", "ai-console.service")):
             out = _run(UNITS, ["--unit", kind, "--stdout"], text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             with open(os.path.join(DEPLOY, fname), "rb") as fh:
@@ -224,8 +258,8 @@ class TestRenderUnits(unittest.TestCase):
         身份，控制台的"重启服务/清日志"按钮就会以 root 权限调用一个不存在
         的命令——所以这两类产物与 unit 共用同一份渲染结果。
         """
-        for kind, fname in (("helper", "m20-ai-console-helper"),
-                            ("sudoers", "m20-ai-console.sudoers")):
+        for kind, fname in (("helper", "ai-console-helper"),
+                            ("sudoers", "ai-console.sudoers")):
             out = _run(UNITS, ["--unit", kind, "--stdout"], text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             with open(os.path.join(DEPLOY, fname), "rb") as fh:
@@ -411,7 +445,7 @@ class TestDeployArtifacts(unittest.TestCase):
             os.path.basename(p)[: -len(".env")]
             for p in glob.glob(os.path.join(DEPLOY, "profiles", "*.env"))
         }
-        from m20_ai_detect.identity import PROFILE_TITLES
+        from ai_detect.identity import PROFILE_TITLES
         for profile in PROFILE_TITLES:
             self.assertIn(profile, got, "缺少 deploy/profiles/%s.env" % profile)
 

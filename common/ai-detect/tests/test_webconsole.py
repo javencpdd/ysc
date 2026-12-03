@@ -18,8 +18,8 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from m20_ai_detect.config import Config  # noqa: E402
-from m20_ai_detect.detect import DetectResult  # noqa: E402
+from ai_detect.config import Config  # noqa: E402
+from ai_detect.detect import DetectResult  # noqa: E402
 from webconsole import envfile, logfilter, server, sysactions  # noqa: E402
 
 ENV_FIXTURE = """# 测试 env
@@ -44,7 +44,7 @@ def write_env_file(tmp: str) -> str:
 
 def fake_detector_with(payload):
     """打桩 Detector 类：detect 返回预设响应，decode_result_image 用真实实现。"""
-    import m20_ai_detect.detect as detect_mod
+    import ai_detect.detect as detect_mod
 
     fake = mock.Mock()
     fake.detect.return_value = DetectResult(True, 200, payload, None, 250, 65.0)
@@ -293,7 +293,7 @@ class TestPurgeWithRestart(unittest.TestCase):
                 "M20AIC_HELPER": "/usr/local/sbin/m20-ai-console-helper",
             }
         )
-        from m20_ai_detect.store import Store
+        from ai_detect.store import Store
 
         store = Store(cfg.sampler_cfg)
         for i in range(3):
@@ -409,7 +409,7 @@ class TestPurgeWithRestart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             cfg, store = self._mk_env(td)
             seen = []
-            import m20_ai_detect.store as store_mod
+            import ai_detect.store as store_mod
 
             with mock.patch.object(store_mod.Store, "purge", side_effect=OSError("boom")):
                 ok, msg = server._purge_with_restart(cfg, ["spool"], self._mk_runner(seen, True))
@@ -424,7 +424,7 @@ class TestPurgeWithRestart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             cfg, store = self._mk_env(td)
             seen = []
-            import m20_ai_detect.store as store_mod
+            import ai_detect.store as store_mod
 
             with mock.patch.object(store_mod.Store, "purge", side_effect=OSError("boom")):
                 ok, msg = server._purge_with_restart(cfg, ["spool"], self._mk_runner(seen, False))
@@ -683,7 +683,7 @@ class TestHTTP(unittest.TestCase):
 
     def test_retention_spool_clear(self):
         """spool_clear（旧字段兼容）：POST 后 spool/ 内 *.jpg 被清空，notes 带统计；raw/ 不动。"""
-        from m20_ai_detect.store import Store
+        from ai_detect.store import Store
 
         store = Store(self.cfg.sampler_cfg)
         for i in range(2):
@@ -777,7 +777,7 @@ class TestHTTP(unittest.TestCase):
     # ---- 数据清空（ADR-011）----
 
     def test_retention_purge_http(self):
-        from m20_ai_detect.store import Store
+        from ai_detect.store import Store
 
         store = Store(self.cfg.sampler_cfg)
         with open(os.path.join(store.saved_for("front"), "pg.jpg"), "wb") as fh:
@@ -943,7 +943,7 @@ class TestRecentAndResponse(unittest.TestCase):
             + base64.b64encode(b"\xff\xd8img").decode(),
         }
         fake = fake_detector_with(payload)
-        with mock.patch("m20_ai_detect.detect.Detector", return_value=fake):
+        with mock.patch("ai_detect.detect.Detector", return_value=fake):
             status, r = self._get("/api/response?frame=y.jpg&cam=front&redetect=1")
         self.assertEqual(status, 200)
         self.assertEqual(r["source"], "redetect")
@@ -1117,7 +1117,7 @@ class TestDetectSingleFrameSave(unittest.TestCase):
                 + base64.b64encode(b"\xff\xd8img").decode(),
             }
             fake = fake_detector_with(payload)
-            with mock.patch("m20_ai_detect.detect.Detector", return_value=fake):
+            with mock.patch("ai_detect.detect.Detector", return_value=fake):
                 out = server.detect_single_frame(self._cfg(td), b"\xff\xd8jpg", save=True)
             self.assertTrue(out["ok"])
             self.assertEqual(out["n_items"], 1)
@@ -1132,7 +1132,7 @@ class TestDetectSingleFrameSave(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             payload = {"capability": "ai-04", "results": {"items": []}}
             fake = fake_detector_with(payload)
-            with mock.patch("m20_ai_detect.detect.Detector", return_value=fake):
+            with mock.patch("ai_detect.detect.Detector", return_value=fake):
                 out = server.detect_single_frame(self._cfg(td), b"\xff\xd8jpg", save=False)
             self.assertTrue(out["ok"])
             self.assertNotIn("saved_image", out)
@@ -1143,7 +1143,7 @@ class TestDetectSingleFrameSave(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             payload = {"capability": "ai-04", "results": {"items": []}}
             fake = fake_detector_with(payload)
-            with mock.patch("m20_ai_detect.detect.Detector", return_value=fake):
+            with mock.patch("ai_detect.detect.Detector", return_value=fake):
                 out = server.detect_single_frame(
                     self._cfg(td), b"\xff\xd8jpg", save=True, clock_offset=3600.0
                 )

@@ -1,6 +1,6 @@
 import unittest
 
-from m20_ai_detect.config import Config, ConfigError
+from ai_detect.config import Config, ConfigError
 
 
 def base_env(**over):
@@ -188,7 +188,7 @@ class TestUnitsInConfig(unittest.TestCase):
             Config.from_env(base_env(M20AI_SAVED_KEEP_DAYS="-3d"))
 
     def test_parse_helpers_directly(self):
-        from m20_ai_detect.config import parse_days, parse_size_mb
+        from ai_detect.config import parse_days, parse_size_mb
 
         self.assertEqual(parse_size_mb("512K", "K"), 0.5)
         self.assertEqual(parse_size_mb("2T", "K"), 2 * 1024 * 1024.0)
@@ -224,7 +224,7 @@ class TestSaveMode(unittest.TestCase):
 
     def test_spool_max_files_bounds(self):
         """spool 积压上限（防空磁盘被 AI 故障写爆）：默认 600，范围 50~10000。"""
-        from m20_ai_detect.config import ConfigError
+        from ai_detect.config import ConfigError
 
         cfg = Config.from_env(base_env())
         self.assertEqual(cfg.spool_max_files, 600)

@@ -17,7 +17,7 @@ WorkingDirectory=/home/djw/m20-ai-detect
 EnvironmentFile=/home/djw/m20-ai-detect/m20-ai-detect.env
 Environment=PYTHONPATH=/home/djw/m20-ai-detect/src
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 -m m20_ai_detect run
+ExecStart=/usr/bin/python3 -m ai_detect run
 Restart=always
 RestartSec=5
 # CPU 亲和性与内存上限按目标机填。参考部署：GOS 把 4 个 A76 大核隔离给厂商关键

@@ -17,7 +17,7 @@ WorkingDirectory=@@BASE_DIR@@
 EnvironmentFile=@@BASE_DIR@@/@@APP_ID@@-ai-detect.env
 Environment=PYTHONPATH=@@BASE_DIR@@/src
 Environment=PYTHONUNBUFFERED=1
-ExecStart=@@PYTHON@@ -m m20_ai_detect run
+ExecStart=@@PYTHON@@ -m ai_detect run
 Restart=always
 RestartSec=5
 # CPU 亲和性与内存上限按目标机填。参考部署：GOS 把 4 个 A76 大核隔离给厂商关键

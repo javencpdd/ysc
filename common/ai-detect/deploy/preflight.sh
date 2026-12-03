@@ -112,12 +112,12 @@ if [[ -n "${MEM_MB:-}" ]]; then
 fi
 
 # ---------- 4. 目标路径 ----------
-sec '4) 目标路径（BASE 必须是「含 src/m20_ai_detect 的那一层」）'
+sec '4) 目标路径（BASE 必须是「含 src/ai_detect 的那一层」）'
 if [[ -z "$BASE" || "$BASE" == "/" ]]; then
     bad "路径合法性" "不能为空或根目录"
 else
     if [[ -d "$BASE" ]]; then
-        if [[ -f "$BASE/src/m20_ai_detect/__init__.py" ]]; then
+        if [[ -f "$BASE/src/ai_detect/__init__.py" ]]; then
             ok "路径内容" "已是本工程（升级安装）"
         elif [[ -z "$(ls -A "$BASE" 2>/dev/null)" ]]; then
             ok "路径内容" "空目录（首次安装）"

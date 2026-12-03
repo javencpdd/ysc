@@ -16,9 +16,10 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from . import __version__
-from .config import Config, ConfigError
+from .config import Config, ConfigError, Source
 from .detect import Detector
 from .sampler import Sampler
+from .sources import assert_safe, merge_extra, resolve
 from .store import Store
 
 
@@ -124,23 +125,24 @@ def _check_clock(cfg: Config, info: Optional[dict], rep: Report, warn_sec: float
         )
 
 
-def _check_source(cfg: Config, cam, rep: Report) -> bool:
+def _check_source(cfg: Config, cam: Source, rep: Report) -> bool:
     """真抽一帧：既验证源可达，也量出单次启动抓帧的真实成本。"""
     exe = shutil.which(cfg.ffmpeg_bin)
     if not exe:
         return False
     tmp = os.path.join(cfg.base_dir, "tmp", "doctor_%s.jpg" % cam.name)
     os.makedirs(os.path.dirname(tmp), exist_ok=True)
+    source = resolve(cam)
     cmd = [exe, "-loglevel", "error", "-hide_banner"]
-    if cam.src.startswith("rtsp://"):
-        cmd += ["-rtsp_transport", "tcp"]
-    elif cam.src.startswith("rtmp://"):
-        cmd += ["-f", "flv"]
-    cmd += list(cfg.ffmpeg_extra)
-    cmd += ["-i", cam.src, "-frames:v", "1", "-y", tmp]
+    cmd += merge_extra(source, cam, cfg)
+    cmd += ["-i", source.target, "-frames:v", "1", "-y", tmp]
     t0 = time.time()
     try:
+        assert_safe(cmd, allow_local=cfg.allow_local_device and source.needs_local_ok)
         proc = subprocess.run(cmd, capture_output=True, timeout=max(20, cfg.timeout * 3))
+    except RuntimeError as exc:
+        rep.add("source:%s" % cam.name, "FAIL", str(exc))
+        return False
     except subprocess.TimeoutExpired:
         rep.add("source:%s" % cam.name, "FAIL", "抽帧超时 >%ds" % max(20, cfg.timeout * 3))
         return False
@@ -188,7 +190,7 @@ def _check_storage(cfg: Config, rep: Report) -> None:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
-    print("== m20-ai-detect doctor ==")
+    print("== AI Detect doctor ==")
     try:
         cfg = Config.from_env()
     except ConfigError as exc:
@@ -201,7 +203,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     info = _check_health(cfg, detector, rep)
     _check_clock(cfg, info, rep)
     if _check_ffmpeg(cfg, rep):
-        for cam in cfg.cameras:
+        for cam in cfg.enabled_cameras:
             _check_source(cfg, cam, rep)
     _check_storage(cfg, rep)
     print("== %s ==" % rep.summary())
@@ -252,8 +254,8 @@ def cmd_paths(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="m20-ai-detect",
-        description="M20 Pro 视频流 → 外部 AI 识别服务 采样与落库（零第三方依赖）",
+        prog="ai-detect",
+        description="机器人视频流采样、AI 检测与结果留存",
     )
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     sub = parser.add_subparsers(dest="cmd")

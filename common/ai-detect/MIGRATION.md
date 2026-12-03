@@ -87,8 +87,7 @@ timeout 15s ffmpeg -hide_banner -nostdin -rtsp_transport tcp \
 
 ### 4.1 方式 A：脚本同步（推荐）
 
-开发机在 `common/ai-detect` 根目录。**`deploy/site.env` 默认不存在**（含内网地址，已被
-`.gitignore` 忽略），用模板复制出来再编辑（`M20AI_SOURCES` 不存在就新增，**值两侧保留单引号**）：
+开发机在 `common/ai-detect` 根目录。首次配置时从模板复制本地配置，已有文件时直接编辑。
 
 ```bash
 cp deploy/site.env.example deploy/site.env
@@ -99,9 +98,11 @@ ls -l deploy/site.env          # 确认已生成
 APP_ID=lite3
 DEPLOY_HOST=ysc@192.168.1.103
 DEPLOY_DIR=/home/djw/lite3-ai-detect
-M20AI_SOURCES='main=rtsp+tcp://192.168.1.120:8554/test|fps=1'
-M20AIC_PORT=5050
+RTSP01='rtsp+tcp://192.168.1.120:8554/test|fps=1'
+CONSOLE_PORT=5050
 ```
+
+Lite3 只有一路视频时只填写 `RTSP01`，控制台显示为 `rtsp01`。增加视频源时另起一行写 `RTSP02`，值两侧保留单引号。更换 AI 服务时填 `AI_BASE`，需要访问令牌时填 `CONSOLE_TOKEN`。
 
 先只读检查、再同步（`deploy/site.env` 留在开发机）：
 
@@ -110,7 +111,7 @@ bash deploy/install.sh --check          # 核对目标主机、账号、APP_ID�
 bash deploy/install.sh --no-restart     # 同步代码 + 首次生成两份 env + 远端导入自检
 ```
 
-> 开发机用 WSL 时确认密钥可用；Git Bash 里 Python 叫 `python` 时，两行前各加 `PYTHON=python`。
+> 开发机用 WSL 时确认密钥可用。脚本会检查 `python3` 和 `python` 是否可用，也可用 `PYTHON=python` 显式指定。
 > 报 `Permission denied (publickey)` 就走方式 B。
 
 ### 4.2 方式 B：SCP 手动上传
@@ -173,7 +174,7 @@ systemctl is-active lite3-ai-detect.service
 systemctl is-enabled lite3-ai-console.service lite3-ai-detect.service
 ```
 
-再从同网段打开 `http://192.168.1.103:5050/`，按需输入令牌，在「视频源与采集」核对 `main` 地址并看预览。
+再从同网段打开 `http://192.168.1.103:5050/`，按需输入令牌，在「视频源与采集」核对 `rtsp01` 地址并看预览。
 要验证检测，用网页开关或命令行（**必须显式给安装目录**）：
 
 ```bash
@@ -182,7 +183,7 @@ M20AI_BASE_DIR=/home/djw/lite3-ai-detect aiDetect status
 sudo journalctl -u lite3-ai-detect.service -n 50 --no-pager
 ```
 
-确认 `main` 有新帧、检测结果持续更新。测完 `aiDetect collect off` 关掉采集。
+确认 `rtsp01` 有新帧、检测结果持续更新。测完 `aiDetect collect off` 关掉采集。
 
 | 现象 | 处置 |
 |---|---|
@@ -200,20 +201,31 @@ bash deploy/install.sh --no-restart
 # （加之前确认现场的视频源、令牌、留存设置都已写回本地配置）
 ```
 
-同步成功后回 103 重启当前运行的服务；**采集器原来关着就仍关着**：
+新版 Python 源码位于 `src/ai_detect`。从旧版本同步过来后，在 103 重跑 [第 4.3 节](#43-注册服务并启动) 的两个初始化脚本，让 systemd 使用新的启动入口。
+
+平时更新代码后，在 103 重启当前运行的服务：
 
 ```bash
 sudo systemctl try-restart lite3-ai-console.service lite3-ai-detect.service
 ```
 
-备份位置：项目下 `.backup/code-*.tar.gz` 与根目录 `*.env.bak-*`。
-代码包覆盖 `src/`、`deploy/`、`Makefile`、`pyproject.toml`；若本次也更新了 `webconsole/`，
-**恢复时要与代码同版本**。
+更新前的代码归档位于 `.backup/code-*.tar.gz`，包含服务、控制台和部署脚本的同一份源码。配置备份为项目目录下的 `*.env.bak-*`。跨版本回滚时，恢复对应代码后运行该版本的初始化脚本，再启动服务。
 
 **停用**（保留数据）：
 
 ```bash
 sudo systemctl disable --now lite3-ai-console.service lite3-ai-detect.service
+```
+
+**重新安装服务**。在 103 停用上述服务后，移除这套安装的系统文件，再从开发机同步并按第 4.3 节注册服务。工程目录、运行配置和采集数据仍在 `/home/djw/lite3-ai-detect`。
+
+```bash
+sudo rm -f -- /etc/systemd/system/lite3-ai-console.service \
+  /etc/systemd/system/lite3-ai-detect.service \
+  /etc/sudoers.d/lite3-ai-console \
+  /usr/local/sbin/lite3-ai-console-helper \
+  /etc/logrotate.d/lite3-ai-detect &&
+  sudo systemctl daemon-reload
 ```
 
 ## 7. 与其它组件的关系

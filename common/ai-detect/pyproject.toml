@@ -3,14 +3,14 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "m20-ai-detect"
+name = "ai-detect"
 version = "0.2.0"
-description = "M20 Pro 视频流 → 外部 AI 识别服务：抽帧、推理、结构化落库（零第三方依赖）"
+description = "机器人视频流的抽帧、AI 检测与结果留存"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 authors = [{ name = "djw" }]
-keywords = ["robotics", "rtsp", "rtmp", "ai-inference", "m20pro"]
+keywords = ["robotics", "rtsp", "rtmp", "ai-inference"]
 
 # 刻意留空：项目只用标准库，部署时不需要 pip install（见 docs/ADR-002）
 dependencies = []
@@ -19,7 +19,7 @@ dependencies = []
 dev = []
 
 [project.scripts]
-m20-ai-detect = "m20_ai_detect.cli:main"
+ai-detect = "ai_detect.cli:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

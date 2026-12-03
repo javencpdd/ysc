@@ -9,10 +9,10 @@ import unittest
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from m20_ai_detect.config import Config
-from m20_ai_detect.detect import Detector
-from m20_ai_detect.sampler import Sampler
-from m20_ai_detect.store import Store
+from ai_detect.config import Config
+from ai_detect.detect import Detector
+from ai_detect.sampler import Sampler
+from ai_detect.store import Store
 
 
 class FakeAIHandler(BaseHTTPRequestHandler):

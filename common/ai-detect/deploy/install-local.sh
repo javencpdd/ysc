@@ -3,10 +3,10 @@
 # 就地部署 / 更新（**在目标机上执行**，不需要开发机）
 #
 # 场景一（推荐）：把新代码放旁路目录或压缩包，由本脚本覆盖进当前项目
-#   bash deploy/install-local.sh --from ~/m20-ai-detect-new
-#   bash deploy/install-local.sh --from ~/m20-ai-detect-v0.8.12.tar.gz
+#   bash deploy/install-local.sh --from ~/ai-detect-new
+#   bash deploy/install-local.sh --from ~/ai-detect-v0.8.12.tar.gz
 #
-# 场景二：你已经直接把 m20-ai-detect 拖/拷覆盖到了当前目录，只想走一遍
+# 场景二：你已经把 AI Detect 源码覆盖到当前目录，只想走一遍
 #         备份 → 清理垃圾 → 自检 → 重启
 #   bash deploy/install-local.sh
 #
@@ -61,7 +61,9 @@ done
 
 # ---------- 0. 环境与身份 ----------
 [[ -d "$BASE" ]] || die "项目目录不存在：$BASE"
-[[ -f "$BASE/src/m20_ai_detect/__init__.py" ]] || die "$BASE 不像本项目（缺 src/m20_ai_detect/__init__.py）"
+if [[ ! -f "$BASE/src/ai_detect/__init__.py" ]]; then
+    die "$BASE 不像本项目，未找到 AI Detect 的 Python 源码"
+fi
 
 # shellcheck source=deploy/identity.sh
 . "$SELF_DIR/identity.sh"
@@ -131,10 +133,10 @@ if [[ -n "$FROM" ]]; then
         SRC="$TMP/$(ls -1 "$TMP" | head -1)"
         [[ -d "$SRC/src" ]] || SRC="$TMP"
     fi
-    [[ -d "$SRC/src/m20_ai_detect" ]] || die "源里没有 src/m20_ai_detect：$SRC"
+    [[ -d "$SRC/src/ai_detect" ]] || die "源里没有 src/ai_detect：$SRC"
     say "覆盖代码（白名单，不删数据/配置）<- $SRC"
     declare -a ITEMS=()
-    for it in src deploy tests docs webconsole Makefile pyproject.toml README.md USAGE.md; do
+    for it in src deploy tests docs webconsole Makefile pyproject.toml README.md MIGRATION.md USAGE.md; do
         [[ -e "$SRC/$it" ]] && ITEMS+=("$it")
     done
     [[ ${#ITEMS[@]} -gt 0 ]] || die "源里没有可覆盖的代码项"
@@ -143,7 +145,7 @@ if [[ -n "$FROM" ]]; then
     if [[ "$DRY" == "1" ]]; then
         printf "  \033[90m[dry-run] tar cf - -C %s %s | tar xf - -C %s\033[0m\n" "$SRC" "${ITEMS[*]}" "$BASE"
     else
-        tar cf - -C "$SRC" "${ITEMS[@]}" | tar xf - -C "$BASE"
+        tar --exclude=deploy/site.env -cf - -C "$SRC" "${ITEMS[@]}" | tar xf - -C "$BASE"
     fi
 fi
 
@@ -168,11 +170,12 @@ run chmod +x "$BASE"/deploy/*.sh "$BASE"/deploy/aiDetect 2>/dev/null || true
 run mkdir -p "$BASE"/{spool,raw,results,alerts,log,tmp}
 
 # ---------- 5b. unit 同步（模板改了/身份变了要重装） ----------
-# 只在 unit 缺失、或 WorkingDirectory 与 BASE 不一致时重装（不动 enable 状态）。
+# unit 缺失、工作目录变动或采集入口变动时重新渲染。
 say "检查 systemd unit 是否需要重装"
 # 注意 pipefail：unit 不存在时 sed 非零退出会连带整条管道失败，必须显式 || true
 UNIT_WD="$(sed -n 's/^WorkingDirectory=//p' "$UNIT_PATH" 2>/dev/null | head -1 || true)"
-if [[ ! -f "$UNIT_PATH" ]] || [[ "$UNIT_WD" != "$BASE" ]]; then
+if [[ ! -f "$UNIT_PATH" || ! -f "$CONSOLE_UNIT_PATH" || "$UNIT_WD" != "$BASE" ]] ||
+   ! grep -q '^ExecStart=.* -m ai_detect run$' "$UNIT_PATH"; then
     if [[ "$DRY" == "1" ]]; then
         printf "  \033[90m[dry-run] 按 APP_ID=%s 渲染并安装 %s / %s\033[0m\n" \
             "$APP_ID" "$UNIT" "$CONSOLE_UNIT"
@@ -185,7 +188,7 @@ if [[ ! -f "$UNIT_PATH" ]] || [[ "$UNIT_WD" != "$BASE" ]]; then
             sudo systemctl daemon-reload
             say "  已按 APP_ID=$APP_ID 重装 unit（不改变开机自启状态）"
         else
-            warn "  render_units.py 失败，保留现有 unit（APP_ID=m20 的既有部署不受影响）"
+            die "render_units.py 失败，请修正后重新安装 unit"
         fi
     fi
 else
@@ -200,12 +203,16 @@ else
     ( cd "$BASE" && python3 -m compileall -q src webconsole ) || die "编译失败，未重启（旧代码仍在跑）"
     ( cd "$BASE" && PYTHONPATH=src:. python3 - <<'PY'
 import sys
-import m20_ai_detect, webconsole
-print("import ok, sampler v%s, console v%s" % (m20_ai_detect.__version__, webconsole.__version__))
+import ai_detect, webconsole
+print("import ok, sampler v%s, console v%s" % (ai_detect.__version__, webconsole.__version__))
 sys.exit(0)
 PY
     ) || die "import 自检失败，未重启（旧代码仍在跑）"
 fi
+# 清理重命名前遗留的旧 Python 包（--from 是白名单覆盖，不会自动删除）
+for legacy in "$BASE"/src/*_ai_detect; do
+    [[ -d "$legacy" ]] && run rm -rf -- "$legacy"
+done
 
 # ---------- 7. 重启 ----------
 if [[ "$NO_RESTART" == "1" ]]; then

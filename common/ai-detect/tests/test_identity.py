@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 
-from m20_ai_detect.identity import (
+from ai_detect.identity import (
     DEFAULT_APP_ID,
     PROFILE_KEY,
     Identity,

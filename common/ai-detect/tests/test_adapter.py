@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import unittest
 
-from m20_ai_detect.capture import build_ffmpeg_cmd, build_snapshot_cmd
-from m20_ai_detect.config import Config, Source
-from m20_ai_detect.sources import resolve
+from ai_detect.capture import build_ffmpeg_cmd, build_snapshot_cmd
+from ai_detect.config import Config, Source
+from ai_detect.sources import resolve
 
 
 def cfg_of(**over) -> Config:

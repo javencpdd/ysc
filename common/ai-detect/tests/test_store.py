@@ -3,8 +3,8 @@ import os
 import time
 import unittest
 
-from m20_ai_detect.config import Config
-from m20_ai_detect.store import Store
+from ai_detect.config import Config
+from ai_detect.store import Store
 
 
 def make_cfg(base_dir):

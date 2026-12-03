@@ -223,7 +223,7 @@ grep '"alert": true' "$(ls -t results/*.jsonl | head -1)" | tail -3   # 最近 3
 ### 2.3 看磁盘
 
 ```bash
-cd /home/djw/m20-ai-detect && PYTHONPATH=src python3 -m m20_ai_detect stats
+cd /home/djw/m20-ai-detect && PYTHONPATH=src python3 -m ai_detect stats
 # 输出各目录占用 + 已有 JSONL 清单；1 fps 全年约 50 MB/路，raw/ 200MB 封顶
 ```
 
@@ -357,7 +357,7 @@ sudo systemctl daemon-reload
 
 ```bash
 cd /home/djw/m20-ai-detect && set -a && . ./m20-ai-detect.env && set +a \
-  && PYTHONPATH=src python3 -m m20_ai_detect doctor
+  && PYTHONPATH=src python3 -m ai_detect doctor
 ```
 
 五项全 PASS 即健康。clock 项显示“慢 73100565.4 s”是**正常的**（偏移量语义，ADR-004）；只有钉值漂移才 WARN。

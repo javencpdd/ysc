@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import unittest
 
-from m20_ai_detect.config import (
+from ai_detect.config import (
     Config,
     ConfigError,
     Source,

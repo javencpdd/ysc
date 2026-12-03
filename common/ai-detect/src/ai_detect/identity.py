@@ -13,7 +13,7 @@ unit（4 处硬编码路径）、helper、sudoers、安装脚本、文档，成�
    非法值在配置阶段就报错，而不是等到 systemd 报 "Unit name ... is not valid"。
 2. 本模块**不读文件、不依赖其它模块**（除 stdlib），任何地方都能安全 import，
    也不参与 Config 的构造（避免与 Config 形成循环依赖）。
-3. Python 包名 ``m20_ai_detect`` **不参与本抽象** —— import 路径是静态的，
+3. Python 包名 ``ai_detect`` **不参与本抽象** —— import 路径是静态的，
    不可能"运行时改名"。对外的名字（服务/脚本/文件/展示）全部可配，足够了。
 """
 from __future__ import annotations

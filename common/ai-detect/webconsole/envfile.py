@@ -13,7 +13,7 @@ import os
 import re
 from typing import Dict, List, Tuple
 
-from m20_ai_detect.config import Config, ConfigError
+from ai_detect.config import Config, ConfigError
 
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 

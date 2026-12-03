@@ -20,7 +20,7 @@
 # 于是 unit 名 / env 名 / helper 路径与改造前逐字相同，脚本一行都不用改。
 # ============================================================
 
-#: app_id 字符集与 src/m20_ai_detect/identity.py 的 APP_ID_RE 保持一致。
+#: app_id 字符集与 src/ai_detect/identity.py 的 APP_ID_RE 保持一致。
 #: 注意：放在**变量**里的正则按 POSIX ERE 解释，{} 区间不能加反斜杠（会失配）。
 IDENT_RE='^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$'
 
@@ -136,7 +136,7 @@ run_ai_doctor() (
 import os
 import sys
 
-from m20_ai_detect.cli import main
+from ai_detect.cli import main
 from webconsole.envfile import read_env
 
 os.environ.update(read_env(sys.argv[1]))

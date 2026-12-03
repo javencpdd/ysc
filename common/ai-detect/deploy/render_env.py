@@ -18,6 +18,7 @@
      ``M20AI_APP_ID``（detect）/ ``M20AIC_APP_ID``（console）。
      **缺省身份不写这两个键** ⇒ 输出与改名改造前**逐字相同**，
      老部署零改动（app_id 由文件名前缀兜底反查，见 identity.scan_app_id）。
+  7. site.env 的通用字段和 RTSP 编号在渲染前转换为对应的运行配置。
 
 ``APP_ID`` 是**部署期**键，只活在 site.env / 命令行里，不会被写进运行时 env
 （运行时只用 ``M20AI_APP_ID`` / ``M20AIC_APP_ID``）。
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 
 # 本脚本在开发机（或部署机）上运行，需要 src/ 下的 identity 模块做校验。
@@ -37,7 +39,7 @@ _SRC = os.path.join(os.path.dirname(_HERE), "src")
 if os.path.isdir(_SRC) and _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from m20_ai_detect.identity import (  # noqa: E402
+from ai_detect.identity import (  # noqa: E402
     APP_ID_KEY,
     CONSOLE_APP_ID_KEY,
     DEFAULT_APP_ID,
@@ -58,6 +60,20 @@ DEPLOY_ONLY_KEYS = ("APP_ID",)
 
 #: 每类模板对应的"身份键"（detect 用采样器的，console 用自己的）
 APP_ID_KEY_OF_KIND = {"detect": APP_ID_KEY, "console": CONSOLE_APP_ID_KEY}
+
+SITE_FIELDS = {
+    "PLATFORM_NAME": ("detect", "M20AI_PLATFORM_NAME"),
+    "AI_BASE": ("detect", "M20AI_AI_BASE"),
+    "AI_CAP_ID": ("detect", "M20AI_CAP_ID"),
+    "AI_PARAMS_JSON": ("detect", "M20AI_PARAMS_JSON"),
+    "SAVE_MODE": ("detect", "M20AI_SAVE_MODE"),
+    "ALERT_LABELS": ("detect", "M20AI_ALERT_LABELS"),
+    "SPOOL_MAX_FILES": ("detect", "M20AI_SPOOL_MAX_FILES"),
+    "CONSOLE_PORT": ("console", "M20AIC_PORT"),
+    "CONSOLE_TOKEN": ("console", "M20AIC_TOKEN"),
+}
+RTSP_KEY = re.compile(r"RTSP[0-9]+", re.IGNORECASE)
+RTSP_URL = re.compile(r"^rtsp(?:s|\+(?:tcp|udp|http))?://[^/\s|]+", re.IGNORECASE)
 
 
 def env_file_name(app_id: str) -> str:
@@ -147,6 +163,8 @@ def parse_env(path: str) -> dict:
                 key = key.strip()
                 if not sep or not key or not key.replace("_", "").isalnum():
                     continue
+                if RTSP_KEY.fullmatch(key):
+                    key = key.upper()
                 if key[0].isdigit() or key != key.upper():
                     continue
                 out[key] = strip_comment(val)
@@ -154,6 +172,28 @@ def parse_env(path: str) -> dict:
         print("读取 %s 失败：%s" % (path, exc), file=sys.stderr)
         raise SystemExit(2)
     return out
+
+
+def runtime_settings(site: dict, kind: str) -> dict:
+    """把部署配置里的通用字段和逐行 RTSP 源转换成运行时键。"""
+    settings = {}
+    sources = []
+    for key, value in site.items():
+        if RTSP_KEY.fullmatch(key):
+            source = unquote(value).strip()
+            if kind == "detect" and source:
+                if not RTSP_URL.match(source) or any(ch in source for ch in "';\r\n\0"):
+                    raise ValueError(f"{key} 需要有效的 RTSP 地址，单引号和分号请用 URL 百分号编码")
+                sources.append(f"{key.lower()}={source}")
+        elif key in SITE_FIELDS:
+            field_kind, runtime_key = SITE_FIELDS[key]
+            if kind == field_kind and value:
+                settings[runtime_key] = value
+        else:
+            settings[key] = value
+    if sources:
+        settings["M20AI_SOURCES"] = "'" + ";".join(sources) + "'"
+    return settings
 
 
 def render(
@@ -164,6 +204,7 @@ def render(
     app_id: str = DEFAULT_APP_ID,
 ) -> str:
     app_id = app_id or DEFAULT_APP_ID
+    site = runtime_settings(site, kind)
     with open(template_path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
 
@@ -268,7 +309,11 @@ def main() -> int:
         or os.environ.get("M20AI_BASE_DIR", "")
     )
     tpl = args.template or ("deploy/" + KINDS[args.kind])
-    text = render(tpl, site, base_dir, args.kind, app_id)
+    try:
+        text = render(tpl, site, base_dir, args.kind, app_id)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     if args.out == "-":
         _write_stdout(text)

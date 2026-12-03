@@ -4,8 +4,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from email.message import Message
 
-from m20_ai_detect.config import Config
-from m20_ai_detect.detect import Detector, encode_multipart, measure_clock_offset
+from ai_detect.config import Config
+from ai_detect.detect import Detector, encode_multipart, measure_clock_offset
 
 
 class FakeResponse(io.BytesIO):
@@ -92,7 +92,7 @@ class TestDetector(unittest.TestCase):
         """
         import urllib.request as request_mod
 
-        import m20_ai_detect.detect as mod
+        import ai_detect.detect as mod
 
         self.assertEqual(mod.urllib.request, request_mod)  # 同一模块对象
         orig = request_mod.urlopen

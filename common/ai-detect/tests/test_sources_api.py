@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from m20_ai_detect.config import Source, dump_sources, parse_sources  # noqa: E402
+from ai_detect.config import Source, dump_sources, parse_sources  # noqa: E402
 from webconsole import envfile, server  # noqa: E402
 
 ENV_FIXTURE = """# 测试 env（旧两槽位写法：无 M20AI_SOURCES）

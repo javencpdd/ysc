@@ -6,7 +6,7 @@
 换到 Lite3 / IPC / UGV 就得手改多处、极易漏改（漏改的表现是服务起不来或读写错目录）。
 
 用法：
-    # 渲染缺省身份（=仓库里 m20-ai-*.service / m20-ai-console-helper / *.sudoers 本身）
+    # 更新仓库里不带部署身份前缀的 ai-*.service / ai-console-helper / *.sudoers
     python3 deploy/render_units.py
     # 换身份 + 换部署路径
     python3 deploy/render_units.py --app-id lite3 --base-dir /home/ysc/lite3-ai-detect \
@@ -40,7 +40,7 @@ _SRC = os.path.join(os.path.dirname(_HERE), "src")
 if os.path.isdir(_SRC) and _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from m20_ai_detect.identity import (  # noqa: E402
+from ai_detect.identity import (  # noqa: E402
     DEFAULT_APP_ID,
     IdentityError,
     check_app_id,
@@ -53,8 +53,7 @@ REPO_DEPLOY_DIR = _HERE
 #: 但共享同一张取值表（少一张表就少一处漂移）。
 DEFAULTS = {
     "detect": {
-        "template": "ai-detect.service.tmpl",
-        "out": "%s-ai-detect.service",
+        "filename": "ai-detect.service",
         "PYTHON": "/usr/bin/python3",
         "CPU_AFFINITY": "0-3",
         "MEMORY_MAX": "1G",
@@ -62,8 +61,7 @@ DEFAULTS = {
         "chmod": "644",
     },
     "console": {
-        "template": "ai-console.service.tmpl",
-        "out": "%s-ai-console.service",
+        "filename": "ai-console.service",
         "PYTHON": "/usr/bin/python3",
         "CPU_AFFINITY": "0-3",
         "MEMORY_MAX": "256M",
@@ -71,8 +69,7 @@ DEFAULTS = {
         "chmod": "644",
     },
     "helper": {
-        "template": "ai-console-helper.tmpl",
-        "out": "%s-ai-console-helper",
+        "filename": "ai-console-helper",
         "PYTHON": "/usr/bin/python3",
         "CPU_AFFINITY": "0-3",
         "MEMORY_MAX": "256M",
@@ -80,8 +77,7 @@ DEFAULTS = {
         "chmod": "755",
     },
     "sudoers": {
-        "template": "ai-console.sudoers.tmpl",
-        "out": "%s-ai-console.sudoers",
+        "filename": "ai-console.sudoers",
         "PYTHON": "/usr/bin/python3",
         "CPU_AFFINITY": "0-3",
         "MEMORY_MAX": "256M",
@@ -117,7 +113,7 @@ def unit_values(kind: str, args) -> dict:
 
 
 def render_unit(kind: str, args) -> str:
-    tpl_path = os.path.join(UNIT_DIR, DEFAULTS[kind]["template"])
+    tpl_path = os.path.join(UNIT_DIR, DEFAULTS[kind]["filename"] + ".tmpl")
     with open(tpl_path, encoding="utf-8") as fh:
         template = fh.read()
     text = render_text(template, unit_values(kind, args))
@@ -136,7 +132,7 @@ def render_unit(kind: str, args) -> str:
 
 
 def out_name(kind: str, app_id: str) -> str:
-    return DEFAULTS[kind]["out"] % app_id
+    return f"{app_id}-{DEFAULTS[kind]['filename']}"
 
 
 def _write_stdout(text: str) -> None:
@@ -182,6 +178,7 @@ def main() -> int:
 
     kinds = list(DEFAULTS) if args.unit == "all" else [args.unit]
     out_dir = args.out_dir or REPO_DEPLOY_DIR
+    use_repo_filenames = not args.out_dir and args.app_id == DEFAULT_APP_ID
     rc = 0
     for kind in kinds:
         text = render_unit(kind, args)
@@ -192,7 +189,8 @@ def main() -> int:
                 _write_stdout("# ---- 8< ---- %s ----\n" % out_name(kind, args.app_id))
             _write_stdout(text)
             continue
-        target = os.path.join(out_dir, out_name(kind, args.app_id))
+        filename = DEFAULTS[kind]["filename"] if use_repo_filenames else out_name(kind, args.app_id)
+        target = os.path.join(out_dir, filename)
         if args.check:
             if not os.path.isfile(target):
                 print("  [缺失] %s（渲染后可生成）" % target)
@@ -201,9 +199,7 @@ def main() -> int:
             with open(target, encoding="utf-8") as fh:
                 current = fh.read()
             if current != text:
-                print("  [漂移] %s 与模板不一致 → 重跑："
-                      "python3 deploy/render_units.py --app-id %s --base-dir %s --out-dir %s"
-                      % (target, args.app_id, args.base_dir, out_dir))
+                print(f"  [漂移] {target} 与模板不一致，可去掉 --check 后重新渲染")
                 rc = 5
             else:
                 print("  [一致] %s" % target)

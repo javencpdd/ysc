@@ -1,4 +1,4 @@
-# M20 AI 检测工作空间 —— Makefile
+# AI Detect —— Makefile
 # 用法：make help
 # 设计原则：开发机上零依赖即可跑测试；部署只依赖 ffmpeg + python3（见 docs/ADR-002）
 
@@ -38,31 +38,29 @@ lint: ## 静态检查（无第三方 linter 时退化为编译 + 关键字自检
 		echo "!! 发现上游 pkill 关键词，必须改名" && exit 1; else echo "keyword check ok"; fi
 
 doctor: ## 上线前门禁检查（V0″）：ffmpeg/AI 服务/时钟/每路源/磁盘
-	M20AI_BASE_DIR=$${M20AI_BASE_DIR:-.runtime} PYTHONPATH=$(SRC) $(PYTHON) -m m20_ai_detect doctor
+	M20AI_BASE_DIR=$${M20AI_BASE_DIR:-.runtime} PYTHONPATH=$(SRC) $(PYTHON) -m ai_detect doctor
 
 run: ## 前台运行采样器（调试用）
-	PYTHONPATH=$(SRC) $(PYTHON) -m m20_ai_detect run
+	PYTHONPATH=$(SRC) $(PYTHON) -m ai_detect run
 
 paths: ## 打印实际使用的目录
-	PYTHONPATH=$(SRC) $(PYTHON) -m m20_ai_detect paths
+	PYTHONPATH=$(SRC) $(PYTHON) -m ai_detect paths
 
 stats: ## 查看各目录占用与结果文件
-	PYTHONPATH=$(SRC) $(PYTHON) -m m20_ai_detect stats
+	PYTHONPATH=$(SRC) $(PYTHON) -m ai_detect stats
 
 clean: ## 清理本地运行产物
-	rm -rf .runtime $(SRC)/m20_ai_detect/__pycache__ tests/__pycache__ .pytest_cache
+	rm -rf .runtime $(SRC)/ai_detect/__pycache__ tests/__pycache__ .pytest_cache
 
 deploy: ## 部署到 $(HOST)（走 install.sh：测试→备份→同步→自检→重启）
 	./deploy/install.sh $(HOST)
 
 deploy-no-restart: ## 只同步代码不重启（首次部署前配合 bootstrap.sh）
 	NO_RESTART=1 ./deploy/install.sh $(HOST)
-	ssh $(HOST) "cd $(REMOTE_DIR) && mkdir -p spool raw results alerts log tmp && \
-		sudo systemctl restart m20-ai-detect && sleep 2 && systemctl status m20-ai-detect --no-pager -l | head -12"
 
 deploy-doctor: ## 只在远端跑 doctor，不部署代码
 	ssh $(HOST) "cd $(REMOTE_DIR) && set -a; . ./m20-ai-detect.env; set +a; \
-		PYTHONPATH=src python3 -m m20_ai_detect doctor"
+		PYTHONPATH=src python3 -m ai_detect doctor"
 
 logs: ## 看远端最近日志
 	ssh $(HOST) "journalctl -u m20-ai-detect -n 80 --no-pager"

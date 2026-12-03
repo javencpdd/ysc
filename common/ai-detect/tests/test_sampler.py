@@ -1,15 +1,16 @@
 import base64
 import json
 import os
+import tempfile
 import time
 import unittest
 from unittest import mock
 from datetime import datetime, timedelta, timezone
 
-from m20_ai_detect.config import Config, Source
-from m20_ai_detect.detect import DetectResult
-from m20_ai_detect.sampler import Sampler
-from m20_ai_detect.store import Store
+from ai_detect.config import Config, Source
+from ai_detect.detect import DetectResult
+from ai_detect.sampler import Sampler
+from ai_detect.store import Store
 
 
 class FakeDetector:
@@ -504,7 +505,10 @@ class TestPerCameraBackoff(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self._sleep_patch = mock.patch("m20_ai_detect.sampler.time.sleep")
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.tmp = workspace.name
+        self._sleep_patch = mock.patch("ai_detect.sampler.time.sleep")
         self.slept = []
         self._sleep_patch.start().side_effect = lambda sec: self.slept.append(sec)
 
@@ -513,7 +517,7 @@ class TestPerCameraBackoff(unittest.TestCase):
 
     def _cfg(self, names=("front", "back"), **over):
         cams = [Source(n, "rtsp://h/" + n) for n in names]
-        base = dict(cameras=cams, retry_base=1.0, retry_max=30.0)
+        base = dict(base_dir=self.tmp, cameras=cams, retry_base=1.0, retry_max=30.0)
         base.update(over)
         return Config(**base)  # type: ignore[arg-type]
 

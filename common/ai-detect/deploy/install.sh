@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# m20-ai-detect 部署脚本（在开发机上执行，不在 104 上执行）
+# AI Detect 部署脚本（在开发机上执行）
 #
 # 用法（推荐直接写 user@IP，不依赖 ~/.ssh/config 别名）：
 #   ./deploy/install.sh user@192.168.0.196             # 部署到该主机
@@ -17,7 +17,7 @@
 #   1. 部署前必过测试（除非显式跳过）——坏代码不进主机
 #   2. 远端先备份再覆盖——.env 与旧代码可一键回滚
 #   3. 同步后远端先 import 自检再重启——语法错误不会打爆服务
-#   4. 全程 rsync --delete，保证远端 == 本地（.env 与 spool/ 等运行数据除外）
+#   4. 同步代码时保留远端运行配置和采集数据
 #   5. 身份（ADR-017）：APP_ID 来自 site.env，决定远端 env 文件名与被重启的 unit 名；
 #      缺省 m20 ⇒ 与改造前逐字一致。改名的完整流程见 deploy/migrate-rename.sh
 # ============================================================
@@ -32,7 +32,6 @@ DIR_GIVEN="${REMOTE_DIR:-}"
 HOST="${HOST:-m20pro-GOS.104}"
 REMOTE_DIR="${REMOTE_DIR:-/home/djw/m20-ai-detect}"
 SITE_ENV="${SITE_ENV:-deploy/site.env}"
-PYTHON="${PYTHON:-python3}"
 SKIP_TESTS="${SKIP_TESTS:-0}"
 NO_RESTART="${NO_RESTART:-0}"
 WITH_ENV=0
@@ -47,10 +46,27 @@ die()  { printf "\033[31m[deploy][fail]\033[0m %s\n" "$*" >&2; exit 1; }
 
 usage() { sed -n '3,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 
+# Git Bash 的 python3 可能指向 Windows 应用执行别名，检查实际能否运行 Python。
+python_ready() {
+    local result
+    result=$("$1" -c 'import sys; sys.stdout.write("ok" if sys.version_info >= (3, 8) else "")' 2>/dev/null) &&
+        [[ "$result" == ok ]]
+}
+
+if [[ -n "${PYTHON:-}" ]]; then
+    python_ready "$PYTHON" || die "PYTHON=$PYTHON 无法运行 Python 3.8 或以上版本"
+elif python_ready python3; then
+    PYTHON=python3
+elif python_ready python; then
+    PYTHON=python
+else
+    die "开发机找不到可用的 Python 3.8 或以上版本，可用 PYTHON 指定解释器路径"
+fi
+
 # 部署和渲染共用解析，显式环境变量和命令行优先。
 if [[ -f "$SITE_ENV" ]]; then
     settings=$("$PYTHON" deploy/render_env.py --site "$SITE_ENV" --get DEPLOY_HOST DEPLOY_DIR APP_ID) ||
-        die "无法读取 $SITE_ENV"
+        die "读取 $SITE_ENV 失败（使用 $PYTHON），请查看上方的 Python 错误"
     mapfile -t site_settings <<< "$settings"
     [[ -n "$HOST_GIVEN" || -z ${site_settings[0]:-} ]] || HOST=${site_settings[0]}
     [[ -n "$DIR_GIVEN" || -z ${site_settings[1]:-} ]] || REMOTE_DIR=${site_settings[1]}
@@ -75,7 +91,7 @@ if [[ ! $REMOTE_DIR =~ ^(/[[:alnum:]_.-]+)+$ || "$REMOTE_DIR/" == */../* || "$RE
     die "DEPLOY_DIR 需要是绝对路径，各段仅使用字母、数字、点、下划线或连字符，不含 . 或 .. 路径段"
 fi
 
-# APP_ID 字符集校验（与 src/m20_ai_detect/identity.py 的 APP_ID_RE 一致）：
+# APP_ID 字符集校验（与 src/ai_detect/identity.py 的 APP_ID_RE 一致）：
 # 非法值会让 systemd unit 名/env 文件名跟着坏掉，必须在本地就拦下
 if ! printf '%s' "$APP_ID" | grep -qE '^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$'; then
     die "APP_ID=$APP_ID 非法：只能含字母/数字/下划线/连字符，最长 32 位，且以字母或数字开头"
@@ -95,8 +111,11 @@ else
 say "1/6 本地预检"
 if [[ "$SKIP_TESTS" != "1" ]]; then
     say "  跑测试（PYTHONPATH=src unittest，应全绿）..."
-    PYTHONPATH=src "$PYTHON" -m unittest discover -s tests 2>&1 | tail -3 \
-        || die "测试未过，终止部署"
+    if ! test_output=$(PYTHONPATH=src "$PYTHON" -m unittest discover -s tests 2>&1); then
+        printf '%s\n' "$test_output" >&2
+        die "测试未过，终止部署"
+    fi
+    printf '%s\n' "$test_output" | tail -n 3
 else
     warn "  SKIP_TESTS=1，跳过测试"
 fi
@@ -116,7 +135,7 @@ fi
 say "  ok"
 
 say "  检查 LF 行尾（CRLF 会在 Linux 上报 bad interpreter / syntax error）..."
-LFSET="src/m20_ai_detect/*.py deploy/*.sh deploy/*.service deploy/*.py deploy/identity.sh deploy/units/*.tmpl deploy/profiles/*.env deploy/ai-console-helper deploy/ai-console.sudoers deploy/aiDetect webconsole/*.py webconsole/static/*.html"
+LFSET="src/ai_detect/*.py deploy/*.sh deploy/*.service deploy/*.py deploy/identity.sh deploy/units/*.tmpl deploy/profiles/*.env deploy/ai-console-helper deploy/ai-console.sudoers deploy/aiDetect webconsole/*.py webconsole/static/*.html"
 # 用 Python 按字节检测：Windows 的 `file` 与 MSYS 的 `grep $'\r'` 都会漏检，
 # 必须读原始字节（2026-10-18 实测：Write 落盘的 .sh 带 CRLF，上机后 bash 直接语法错误）。
 CRLF_BAD="$("$PYTHON" - $LFSET <<'PYEOF'
@@ -215,15 +234,22 @@ fi
 # ---- 3. 远端备份（代码 + env，回滚用） -------------------------------------
 say "3/6 远端备份"
 TS="$(date +%Y%m%d-%H%M%S)"
+code_items=(src webconsole deploy tests docs Makefile pyproject.toml README.md MIGRATION.md USAGE.md .env.example .gitattributes .gitignore)
 ssh "$HOST" "set -e
-  if [ -d $REMOTE_DIR ] && [ ! -f $REMOTE_DIR/src/m20_ai_detect/__init__.py ] &&
+  if [ -d $REMOTE_DIR ] && [ -z \"\$(find $REMOTE_DIR/src -maxdepth 2 -name __init__.py -print -quit 2>/dev/null)\" ] &&
      [ -n \"\$(find $REMOTE_DIR -mindepth 1 -maxdepth 1 ! -name .backup -print -quit)\" ]; then
     echo '目标目录非空且不是现有 AI Detect 工程。请核对 DEPLOY_DIR。' >&2
     exit 1
   fi
   mkdir -p $REMOTE_DIR/.backup
-  if [[ -d $REMOTE_DIR/src ]]; then
-    tar czf $REMOTE_DIR/.backup/code-$TS.tar.gz -C $REMOTE_DIR src deploy Makefile pyproject.toml 2>/dev/null || true
+  cd $REMOTE_DIR
+  if [ -d src ]; then
+    set --
+    for item in ${code_items[*]}; do
+      [ ! -e \"\$item\" ] || set -- \"\$@\" \"\$item\"
+    done
+    tar --exclude=deploy/site.env --exclude=__pycache__ -czf .backup/.code-$TS.tar.gz.tmp -- \"\$@\"
+    mv -- .backup/.code-$TS.tar.gz.tmp .backup/code-$TS.tar.gz
   fi
   for e in $REMOTE_DIR/*-ai-detect.env $REMOTE_DIR/*-ai-console.env; do
     [[ -f \"\$e\" ]] && cp -a \"\$e\" \"\$e.bak-\$(date +%Y%m%d-%H%M%S)\" 2>/dev/null || true
@@ -254,9 +280,12 @@ if command -v rsync >/dev/null 2>&1; then
         ./ "$HOST:$REMOTE_DIR/"
 else
     # 开发机无 rsync（Windows Git Bash 常见）：tar over ssh 降级。
-    # --delete 语义靠"先删远端代码侧路径"模拟——只删代码，数据目录一律不碰。
-    warn "本机无 rsync，退化为 tar over ssh"
-    ssh "$HOST" "cd $REMOTE_DIR 2>/dev/null && rm -rf src deploy tests docs Makefile pyproject.toml README.md USAGE.md .env.example || true"
+    # 先接收并检查新包，再替换代码项。整目录替换 src，避免留下旧 Python 包。
+    say "本机无 rsync，使用 tar over ssh"
+    archive_items=()
+    for item in "${code_items[@]}"; do
+        [[ ! -e "$item" ]] || archive_items+=("$item")
+    done
     tar czf - \
         "${site_excludes[@]}" \
         --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
@@ -266,7 +295,22 @@ else
         --exclude='results' --exclude='alerts' --exclude='saved' \
         --exclude='log' --exclude='tmp' \
         --exclude='*-ai-detect.env' --exclude='*-ai-console.env' --exclude='.backup' \
-        . | ssh "$HOST" "mkdir -p $REMOTE_DIR && tar xzf - -C $REMOTE_DIR"
+        -- "${archive_items[@]}" | ssh "$HOST" "set -e
+          cd $REMOTE_DIR
+          stage=\$(mktemp -d .backup/.sync-XXXXXXXX)
+          trap 'rm -rf -- \"\$stage\"' EXIT
+          tar xzf - --no-same-permissions -C \"\$stage\"
+          test -f \"\$stage/src/ai_detect/__init__.py\"
+          test -f \"\$stage/webconsole/server.py\"
+          if [ -f deploy/site.env ]; then
+            cp -p -- deploy/site.env \"\$stage/deploy/site.env\"
+          fi
+          for item in ${code_items[*]}; do
+            [ -e \"\$stage/\$item\" ] || continue
+            rm -rf -- \"\$item\"
+            mv -- \"\$stage/\$item\" \"\$item\"
+          done
+        "
 fi
 
 # ---- 4b. 远端配置：site.env 渲染成远端 env（首次自动写；已有则需 --with-env）----
@@ -309,8 +353,13 @@ ssh "$HOST" "set -e
   cd $REMOTE_DIR
   mkdir -p spool raw results alerts saved log tmp
   python3 -m compileall -q src webconsole
-  PYTHONPATH=src:. python3 -c 'import m20_ai_detect, webconsole; print(\"import ok, sampler v\" + m20_ai_detect.__version__ + \", console v\" + webconsole.__version__)'
+  PYTHONPATH=src:. python3 -c 'import ai_detect, webconsole; print(\"import ok, sampler v\" + ai_detect.__version__ + \", console v\" + webconsole.__version__)'
 "
+if [[ "$NO_RESTART" != "1" ]] &&
+   ssh "$HOST" "test -f /etc/systemd/system/$APP_ID-ai-detect.service && ! grep -Fq -- ' -m ai_detect ' /etc/systemd/system/$APP_ID-ai-detect.service"; then
+    warn "现有采集 unit 未使用 ai_detect 模块，请先在目标机重新执行 deploy/bootstrap.sh 和 deploy/console-bootstrap.sh"
+    NO_RESTART=1
+fi
 if [[ "$NO_RESTART" != "1" ]]; then
     say "  重启服务（优先经 sudoers 白名单 helper，免密）"
     UNIT_NAME="$APP_ID-ai-detect"
@@ -357,7 +406,7 @@ fi
 # ---- 6. 结果确认 ----------------------------------------------------------
 say "6/6 完成"
 say "  远端日志 : ssh $HOST 'journalctl -u $APP_ID-ai-detect -f'"
-say "  远端统计 : ssh $HOST 'cd $REMOTE_DIR && PYTHONPATH=src python3 -m m20_ai_detect stats'"
-say "  终端命令 : ssh $HOST 'aiDetect status'（升级后先在目标机跑 bash deploy/console-bootstrap.sh 重装 helper/sudoers/aiDetect）"
-say "  回滚     : ssh $HOST 'cd $REMOTE_DIR && tar xzf .backup/code-$TS.tar.gz && sudo systemctl restart $APP_ID-ai-detect'"
+say "  远端统计 : ssh $HOST 'cd $REMOTE_DIR && PYTHONPATH=src python3 -m ai_detect stats'"
+say "  终端命令 : ssh $HOST 'M20AI_BASE_DIR=$REMOTE_DIR aiDetect status'"
+say "  更新归档 : $REMOTE_DIR/.backup/（首次同步无旧代码归档）"
 say "部署完成：$TS"

@@ -9,8 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from m20_ai_detect import discover as D
-from m20_ai_detect.discover import (
+from ai_detect import discover as D
+from ai_detect.discover import (
     Candidate,
     build_probe_cmd,
     classify,

@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import io
 import os
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from m20_ai_detect import cli  # noqa: E402
+from ai_detect import cli  # noqa: E402
 
 
 def _run_doctor(base_dir: str) -> tuple:
@@ -69,6 +71,32 @@ class DoctorStorageTest(unittest.TestCase):
                     rc = cli.main(["doctor"])
             self.assertEqual(rc, 2)
             self.assertIn("配置错误", buf.getvalue())
+
+
+class DoctorSourceTest(unittest.TestCase):
+    def test_rtsp_scheme_is_resolved_and_disabled_source_is_skipped(self):
+        def ffmpeg(cmd, **kwargs):
+            if cmd[1] == "-version":
+                return subprocess.CompletedProcess(cmd, 0, b"ffmpeg version test", b"")
+            self.assertEqual(cmd[cmd.index("-rtsp_transport") + 1], "tcp")
+            self.assertEqual(cmd[cmd.index("-i") + 1], "rtsp://camera:8554/test")
+            Path(cmd[-1]).write_bytes(b"frame")
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+        with tempfile.TemporaryDirectory() as base, redirect_stdout(io.StringIO()) as output:
+            env = {
+                "M20AI_BASE_DIR": base,
+                "M20AI_SOURCES": "rtsp01=rtsp+tcp://camera:8554/test;rtsp02=rtsp://offline/test|off",
+            }
+            with mock.patch.dict(os.environ, env), \
+                 mock.patch.object(cli.shutil, "which", return_value="ffmpeg"), \
+                 mock.patch.object(cli, "_check_health", return_value=None), \
+                 mock.patch.object(cli.subprocess, "run", side_effect=ffmpeg) as run:
+                rc = cli.main(["doctor"])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(run.call_count, 2)
+            self.assertIn("[PASS] source:rtsp01", output.getvalue())
 
 
 def _run_doctor_clock(base_dir: str, info, ts_offset: str = "0"):

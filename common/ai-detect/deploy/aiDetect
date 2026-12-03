@@ -287,8 +287,8 @@ cmd_status() {
   echo
 
   echo "版本"
-  if PYTHONPATH="$BASE/src:$BASE" python3 -c 'import m20_ai_detect, webconsole' 2>/dev/null; then
-    PYTHONPATH="$BASE/src:$BASE" python3 -c 'import m20_ai_detect, webconsole; print("  采样器 v%s / 控制台 v%s" % (m20_ai_detect.__version__, webconsole.__version__))' \
+  if PYTHONPATH="$BASE/src:$BASE" python3 -c 'import ai_detect, webconsole' 2>/dev/null; then
+    PYTHONPATH="$BASE/src:$BASE" python3 -c 'import ai_detect, webconsole; print("  采样器 v%s / 控制台 v%s" % (ai_detect.__version__, webconsole.__version__))' \
       || echo "  （版本读取失败）"
   else
     echo "  （python 导入失败，检查 $BASE/src 与 $BASE/webconsole）"
@@ -359,7 +359,7 @@ cmd_doctor() {
   [[ -f "$ENV_FILE" ]] || die "找不到 $ENV_FILE"
   echo "跑 doctor 门禁（ffmpeg / AI 服务 / 时钟 / 视频源 / 磁盘）…"
   ( cd "$BASE" && set -a && . "$ENV_FILE" && set +a \
-      && PYTHONPATH="$BASE/src" python3 -m m20_ai_detect doctor ) \
+      && PYTHONPATH="$BASE/src" python3 -m ai_detect doctor ) \
     || die "doctor 未全绿（见上方各项）"
 }
 

@@ -40,7 +40,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__, envfile, i18n, logfilter, sysactions
-from m20_ai_detect.config import (
+from ai_detect.config import (
     NAME_RE,
     Config,
     ConfigError,
@@ -48,8 +48,8 @@ from m20_ai_detect.config import (
     dump_sources,
     parse_sources,
 )
-from m20_ai_detect.discover import discover as discover_sources
-from m20_ai_detect.identity import Identity, discover_app_id, resolve_env_file
+from ai_detect.discover import discover as discover_sources
+from ai_detect.identity import Identity, discover_app_id, resolve_env_file
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INDEX_HTML = os.path.join(STATIC_DIR, "index.html")
@@ -300,8 +300,8 @@ def detect_single_frame(
     """
     from datetime import datetime
 
-    from m20_ai_detect.detect import Detector, strip_result_image
-    from m20_ai_detect.store import Store
+    from ai_detect.detect import Detector, strip_result_image
+    from ai_detect.store import Store
 
     if cap:
         cfg = replace(cfg, cap_id=cap)
@@ -388,7 +388,7 @@ def _purge_with_restart(
       * 停采集失败即中止（未清任何数据，避免与写入竞争、保证"清得干净"）。
     返回 (ok, note)；note 含每类删除统计与采集恢复结果。全程 logger 留痕。
     """
-    from m20_ai_detect.store import Store
+    from ai_detect.store import Store
 
     was_active = sysactions.service_is_active(runner, service=cfg.unit_name)
     if was_active is True:
@@ -773,7 +773,7 @@ def _response_detail(
     未留存且 redetect=1 时，用 raw/<cam>/<frame> 里的原帧重新调一次 AI 服务，
     拿完整响应（原帧在 200MB 环形缓冲内可回放近几小时）。
     """
-    from m20_ai_detect.detect import Detector, strip_result_image
+    from ai_detect.detect import Detector, strip_result_image
 
     if not _safe_component(frame) or not _safe_component(cam):
         return {"ok": False, "error": "frame/cam 含非法字符"}
@@ -1210,7 +1210,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get_snapshot(self) -> None:
         """相机画面：raw/ 最新帧优先，ffmpeg 单次抓帧兜底（ADR-012）。"""
-        from m20_ai_detect.snapshot import snapshot_frame
+        from ai_detect.snapshot import snapshot_frame
 
         cfg: ConsoleConfig = self.server.cfg  # type: ignore[attr-defined]
         cam = (self._query().get("cam") or "").strip()
@@ -1622,7 +1622,7 @@ class Console(ThreadingHTTPServer):
 
     def _measure_offset(self) -> Optional[float]:
         try:
-            from m20_ai_detect.detect import measure_clock_offset
+            from ai_detect.detect import measure_clock_offset
 
             return measure_clock_offset(self.cfg.sampler_cfg)
         except Exception:

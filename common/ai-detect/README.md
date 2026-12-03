@@ -1,4 +1,4 @@
-# m20-ai-detect — M20 Pro 视频流 AI 识别采样工作空间
+# AI Detect 机器人视频检测
 
 > 以下内容以 **M20（GOS 104）** 为原始部署背景；换主机以 [`MIGRATION.md`](MIGRATION.md) 为准。
 
@@ -10,7 +10,7 @@
 | **本页** | 能力总览与架构图 | 第一次接触先读这里，但**装机器以上面三份为准** |
 
 
-把 M20 Pro 机器人（AOS 上的前后广角相机 RTSP 流）抽帧后送给外部 AI 识别服务
+把 Lite3、M20 Pro 等机器人的视频流抽帧后送给外部 AI 识别服务
 （`http://jsxy.aihyzh.com:30881`），结构化结果落 JSONL、原始帧进环形缓冲、命中告警规则留存证据帧。
 
 - **部署位（ADR-001）**：GOS `10.21.31.104`，工作目录 `/home/djw/m20-ai-detect`
@@ -55,9 +55,9 @@ m20-ai-detect/
 ├── .gitignore                     # 忽略运行数据：spool/ raw/ results/ alerts/ saved/ log/ tmp/ .runtime/
 ├── .gitattributes                 # 全部文本固化 eol=lf（Windows 开发 → Linux 部署）
 │
-├── src/m20_ai_detect/             # 【唯一源码目录】src 布局，防止误 import 本地副本
+├── src/ai_detect/             # 【唯一源码目录】src 布局，防止误 import 本地副本
 │   ├── __init__.py                #   __version__，单处维护
-│   ├── __main__.py                #   python3 -m m20_ai_detect 入口
+│   ├── __main__.py                #   python3 -m ai_detect 入口
 │   ├── config.py                  #   M20AI_* 环境变量 → Config dataclass + validate()
 │   ├── capture.py                 #   ffmpeg 常驻抽帧进程管理（按协议自动补 -rtsp_transport/-f flv）
 │   ├── detect.py                  #   手工 multipart 编码 + HTTP 调用 + 结果图 base64 解码 + 剥离大图字段
@@ -70,7 +70,7 @@ m20-ai-detect/
 │   └── cli.py                     #   run / doctor / stats / paths 四个子命令
 │
 ├── webconsole/                    # 可视化控制台（独立服务，见 ADR-005）
-│   ├── __init__.py                #   __version__ = 0.8.12（与 src/m20_ai_detect 同号）
+│   ├── __init__.py                #   __version__ = 0.8.12（与 src/ai_detect 同号）
 │   ├── __main__.py                #   python3 -m webconsole 入口（systemd ExecStart 调它）
 │   ├── envfile.py                 #   env 文件读取/就地改写/整份校验（纯逻辑）
 │   ├── i18n.py                    #   中英文案目录（X-Lang 请求头驱动，ADR-013）
@@ -203,8 +203,8 @@ m20-ai-detect/
 
 ### 3.1 单仓库单版本号
 
-- 版本号唯一来源：`src/m20_ai_detect/__init__.py` 的 `__version__`（当前 `0.8.12`；`webconsole/__init__.py` 同步同号）。
-- `pyproject.toml` 不重复写版本；`python3 -m m20_ai_detect --version` 可直接核对远端部署的是哪一版。
+- 版本号唯一来源：`src/ai_detect/__init__.py` 的 `__version__`（当前 `0.8.12`；`webconsole/__init__.py` 同步同号）。
+- `pyproject.toml` 不重复写版本；`python3 -m ai_detect --version` 可直接核对远端部署的是哪一版。
 - 版本语义：`0.x` 期表示接口（JSONL 字段、CLI 子命令）仍可能调；`1.0` 锁定 JSONL `v` 字段 schema。
 
 ### 3.2 Git 工作流（轻量，适配个人/小团队）
@@ -270,7 +270,7 @@ make stats      # 各目录占用 + 已有 JSONL 清单
 
 # 104 上手动前台（临时改配置调试，勿与 systemd 同时跑）
 ssh m20pro-GOS.104 "cd ~/m20-ai-detect && set -a && . ./m20-ai-detect.env && set +a && \
-  PYTHONPATH=src python3 -m m20_ai_detect run"
+  PYTHONPATH=src python3 -m ai_detect run"
 ```
 
 ### 4.4 上线门禁：`doctor`（对应方案 V0″）
@@ -491,7 +491,7 @@ make test            # 41 项测试
 make deploy          # 全套部署（测试+备份+同步+重启）
 make deploy-doctor   # 远端门禁
 make logs / stop / stats / paths / clean
-python3 -m m20_ai_detect --version   # 核对远端版本
+python3 -m ai_detect --version   # 核对远端版本
 ```
 
 相关文档：`m20Pro/docs/M20视频流AI检测-接入测试与实施方案.md`（架构与实测基线）、
