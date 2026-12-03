@@ -62,6 +62,7 @@ $(echo -e '\033[1;32m')打包完成$(echo -e '\033[0m')  $OUT  ($SIZE)
 
 在 103 上部署：
   ssh ysc@192.168.1.103
-  sudo mkdir -p <目标目录> && sudo tar xzf /tmp/$(basename "$OUT") -C <目标目录>
-  cd <目标目录> && sudo bash deploy/install.sh <目标目录>
+  sudo install -d -m 0755 -o "\$(id -un)" -g "\$(id -gn)" <目标目录>
+  tar xzf /tmp/$(basename "$OUT") -C <目标目录>
+  sudo bash <目标目录>/deploy/install.sh <目标目录>
 EOF

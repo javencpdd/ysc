@@ -55,7 +55,7 @@ check_unit_owner() {
     [[ "$FORCE" -eq 0 ]] || return 0
     old="$(sed -n 's/^WorkingDirectory=//p' "$unit" | head -n1)"
     [[ -n "$old" ]] || return 0
-    [[ "$old" == "$want" ]] && return 0
+    [[ "$old" == "$want" || "$old" -ef "$want" ]] && return 0
     err "中止：$(basename "$unit") 已存在，且属于另一个安装目录："
     err "  已存在: $old"
     err "  本次将: $want"
@@ -138,40 +138,44 @@ log "Python   : $PY_BIN ($PY_VER)"
 check_unit_owner "/etc/systemd/system/${SERVICE_NAME}.service" "$TARGET/backend"
 
 # ---------------------------------------------------------------- 拷贝文件
-log "拷贝工程文件 ..."
-mkdir -p "$TARGET"
-cp -r "$SRC_DIR/backend"    "$TARGET/"
-
-# 现场配置（config/*.json）：首次安装才拷贝，已存在的不覆盖，避免抹掉现场调参
-if [[ -d "$SRC_DIR/config" ]]; then
-    mkdir -p "$TARGET/config"
-    for cfg in "$SRC_DIR"/config/*.json; do
-        [[ -f "$cfg" ]] || continue
-        cfg_dst="$TARGET/config/$(basename "$cfg")"
-        if [[ -f "$cfg_dst" ]]; then
-            log "保留现有配置: $cfg_dst"
-        else
-            cp "$cfg" "$cfg_dst" && log "已放置配置: $cfg_dst"
-        fi
-    done
-fi
-cp -r "$SRC_DIR/tools"      "$TARGET/" 2>/dev/null || true
-cp    "$SRC_DIR/requirements.txt" "$TARGET/" 2>/dev/null || true
-cp    "$SRC_DIR/README.md"  "$TARGET/" 2>/dev/null || true
-# 文档一并装进运行目录，保证 /home/test/monitor 自带使用与排障说明
-# （README 里引用了 note/ 与 docs/，不同步过去会变成死链）
-# 同样因为 `set -e`，条件拷贝必须带 `|| true`
-cp    "$SRC_DIR/QUICKSTART.md" "$TARGET/" 2>/dev/null || true
-[[ -d "$SRC_DIR/note" ]] && cp -r "$SRC_DIR/note" "$TARGET/" || true
-[[ -d "$SRC_DIR/docs" ]] && cp -r "$SRC_DIR/docs" "$TARGET/" || true
-
-# 前端静态资源：只拷 dist，避免把 node_modules 一起拖到板子上
-if [[ -d "$SRC_DIR/frontend/dist" ]]; then
-    rm -rf "$TARGET/frontend"
-    mkdir -p "$TARGET/frontend"
-    cp -r "$SRC_DIR/frontend/dist" "$TARGET/frontend/"
-    log "已部署前端构建产物（可通过 http://<103>:8000 直接访问）"
+if [[ "$SRC_DIR" -ef "$TARGET" ]]; then
+    # 部署包通常直接解压到 TARGET；这里也必须跳过重建 frontend。
+    log "工程已在安装目录，跳过拷贝，保留现有前端和配置。"
 else
+    log "拷贝工程文件 ..."
+    mkdir -p "$TARGET"
+    cp -r "$SRC_DIR/backend" "$TARGET/"
+
+    # 首次安装时才复制现场配置。
+    if [[ -d "$SRC_DIR/config" ]]; then
+        mkdir -p "$TARGET/config"
+        for cfg in "$SRC_DIR"/config/*.json; do
+            [[ -f "$cfg" ]] || continue
+            cfg_dst="$TARGET/config/$(basename "$cfg")"
+            if [[ -f "$cfg_dst" ]]; then
+                log "保留现有配置: $cfg_dst"
+            else
+                cp "$cfg" "$cfg_dst" && log "已放置配置: $cfg_dst"
+            fi
+        done
+    fi
+    cp -r "$SRC_DIR/tools" "$TARGET/" 2>/dev/null || true
+    cp "$SRC_DIR/requirements.txt" "$TARGET/" 2>/dev/null || true
+    cp "$SRC_DIR/README.md" "$TARGET/" 2>/dev/null || true
+    cp "$SRC_DIR/QUICKSTART.md" "$TARGET/" 2>/dev/null || true
+    [[ -d "$SRC_DIR/note" ]] && cp -r "$SRC_DIR/note" "$TARGET/" || true
+    [[ -d "$SRC_DIR/docs" ]] && cp -r "$SRC_DIR/docs" "$TARGET/" || true
+
+    # 前端只部署 dist。若两个 frontend 指向同一目录，则直接复用。
+    if [[ -d "$SRC_DIR/frontend/dist" && ! "$SRC_DIR/frontend" -ef "$TARGET/frontend" ]]; then
+        rm -rf "$TARGET/frontend"
+        mkdir -p "$TARGET/frontend"
+        cp -r "$SRC_DIR/frontend/dist" "$TARGET/frontend/"
+        log "已部署前端构建产物（可通过 http://<103>:8000 直接访问）"
+    fi
+fi
+
+if [[ ! -d "$TARGET/frontend/dist" ]]; then
     warn "未发现 frontend/dist，将只提供 API（可在笔记本构建后拷贝，或用 VITE_BACKEND_URL 直连）"
 fi
 

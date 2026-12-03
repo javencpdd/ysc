@@ -40,3 +40,6 @@ node_modules/
 
 # Car-side raw logs and logs pulled from the robot (large, regenerable, keep on disk only)
 m20Pro/.tmp_car_logs/
+
+# 打包产物（本地产物，不入库）
+lite3/lite3_robot_monitor/lite3-monitor-deploy.tar.gz

@@ -70,17 +70,20 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/tmp/
 ### 3.2 目标机：解包并安装（目录就是第 1 个参数）
 
 ```bash
-sudo mkdir -p /home/djw/monitor
-sudo tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/djw/monitor   # 包内无顶层目录
-cd /home/djw/monitor && sudo bash deploy/install.sh /home/djw/monitor
+sudo install -d -m 0755 -o "$(id -un)" -g "$(id -gn)" /home/djw/monitor &&
+tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/djw/monitor &&
+sudo bash /home/djw/monitor/deploy/install.sh /home/djw/monitor
 ```
 
-包内结构是 `./backend ./config ./deploy ./docs ./note ./tools` + 三份 md，
-**解到哪，哪就是安装目录**——所以 `-C` 的目录必须与 `install.sh` 的第 1 个参数相同。
+部署包没有顶层目录。直接解压到安装目录时，`install.sh` 会跳过文件复制，保留已解压的 `frontend/dist` 和现有配置，再安装依赖和注册服务。也可以从独立的解包目录运行脚本，将文件复制到指定的安装目录。
+
+用当前登录用户解包，避免 `sudo tar` 恢复打包机的 UID/GID。若旧目录已经用 `sudo tar` 解包且出现权限错误，可执行 `sudo chown -R "$(id -un):$(id -gn)" /home/djw/monitor`，然后继续安装。要从空目录安装，可先用 `sudo mv` 移开旧目录。
+
+如果旧包已解压且报 `are the same file`，从仓库换上修正后的 `deploy/install.sh` 后重跑第 3.2 节的最后一条命令即可。已有文件和配置可以保留。
 
 | 参数 | 作用 |
 |---|---|
-| `$1` 目标目录 | 安装根目录，**绝对路径、无空格**；不存在会自动创建。**必须与解包目录一致** |
+| `$1` 目标目录 | 安装根目录，**绝对路径、无空格**；不存在会自动创建。原地安装时填写解包目录。 |
 | `$2` 或 `LITE3_TAG` | 实例后缀，决定 unit 名与端口：`1`→`lite3-monitor`/8000/43900，`2`→`lite3-monitor2`/8002/43902 |
 
 同机跑第二套（两套互不覆盖）：
@@ -127,7 +130,7 @@ journalctl -u lite3-monitor -n 30 --no-pager                        # 无 Traceb
 ## 5. 更新与回滚
 
 ```bash
-# 更新代码（不要重跑 install.sh，会重建 venv）
+# 常规更新代码时保留已有 .venv
 sudo rsync -a --exclude .venv --exclude node_modules <新包>/ /home/djw/monitor/
 sudo systemctl restart lite3-monitor
 

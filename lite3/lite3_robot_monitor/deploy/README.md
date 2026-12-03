@@ -47,8 +47,9 @@ scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/tmp/
 ```bash
 # 在 103 上
 ssh ysc@192.168.1.103
-sudo mkdir -p /home/test/monitor && sudo tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/test/monitor
-cd /home/test/monitor && sudo bash deploy/install.sh /home/test/monitor
+sudo install -d -m 0755 -o "$(id -un)" -g "$(id -gn)" /home/test/monitor &&
+tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/test/monitor &&
+sudo bash /home/test/monitor/deploy/install.sh /home/test/monitor
 ```
 
 ### 方式 B：直接传目录
@@ -76,7 +77,7 @@ PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple sudo -E bash deploy/install.s
 ### 安装脚本做了什么
 
 1. 检查 Linux / Python ≥ 3.8
-2. 拷贝 `backend/`、`tools/`、`requirements.txt`、可选的 `frontend/dist`
+2. 从独立目录安装时复制工程文件和已构建的 `frontend/dist`；直接解包到安装目录时复用已有文件
 3. 建 `.venv` 并装依赖（纯 Python 版 uvicorn，避免 aarch64 编译）
 4. 运行 `udp_sniffer.py` 自检
 5. 把安装目录属主交还 `ysc`（sudo 拷贝后默认是 root）
