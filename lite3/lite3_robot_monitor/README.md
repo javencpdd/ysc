@@ -262,19 +262,25 @@ cd /home/test/monitor
 
 #### 4.4.2 怎么配
 
-配置集中在 `backend/config.py`，**全部可用环境变量覆盖**。三种改法：
+配置默认值集中在 `backend/config.py`，取值优先级：
+
+```
+backend/config.py 默认值  <  <安装目录>/config/monitor.json  <  环境变量
+```
 
 | 方式 | 适用场景 | 操作 |
 | --- | --- | --- |
-| **unit 里加 `Environment=`**（推荐） | 长期生效、随服务重启保持 | `sudo systemctl edit lite3-monitor` 写 `[Service]` 段 |
-| 改 `backend/config.py` 默认值 | 改代码默认行为 | 改完需同步到 103 并重启（见 4.4.3） |
-| 前台临时指定 | 调试 | `sudo LITE3_XXX=... ../.venv/bin/python -m uvicorn ...` |
+| **`config/monitor.json`**（推荐） | 长期生效、随组件走、重装/换机不丢 | 直接编辑该文件；`install.sh` 已存在时不覆盖 |
+| 环境变量（unit `Environment=` / drop-in） | 临时覆盖、容器注入、同代码不同机器 | `sudo systemctl edit lite3-monitor` |
+| 改 `backend/config.py` 默认值 | 改全局默认行为 | 改完需同步到 103 并重启（见 4.4.3） |
 
-用 drop-in 改（**推荐，不会被 `install.sh` 覆盖**）：
+配置文件是扁平 JSON，键名与环境变量同名（大小写不敏感）：
 
-```bash
-sudo systemctl edit lite3-monitor
+```json
+{ "LITE3_UDP_MODE": "sniff", "LITE3_UDP_IFACE": "eth0" }
 ```
+
+等价的环境变量写法（仅需要临时覆盖时）：
 
 ```ini
 [Service]

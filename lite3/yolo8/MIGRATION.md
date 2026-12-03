@@ -182,7 +182,7 @@ bash /home/test/yolo8/deploy/make-migration-bundle.sh /tmp
 | `console/configlib.py` 的 `DEFAULT_TOKEN` | → 同一占位符（仍是合法 ASCII，不影响校验逻辑） |
 | `server.py` / `configlib.py` 注释里的默认令牌 | → 指向 `DEFAULT_TOKEN` |
 | `note/*.md` 里的令牌明文与旧哈希 | → `***已脱敏***` |
-| `console/token.deprecated-20261022` | 已删除 |
+| `console/token.deprecated-20261022`（旧令牌残留文件） | 包内不包含 |
 
 仍需注意：
 
