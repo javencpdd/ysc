@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
@@ -19,31 +20,109 @@ from typing import List, Optional, Tuple
 import control_protocol as cp
 
 
+# ---------------------------------------------------------------------------
+# 配置来源与优先级
+#
+#   代码默认值  <  配置文件  <  环境变量
+#
+# 为什么按这个顺序：
+#   * 配置文件是"这台机器的设定"，跟安装目录一起走，换机/重装不丢，
+#     现场改一个 JSON 就行，不用碰 systemd；
+#   * 环境变量放最高，是为了保留 systemd / 容器 / 临时调试的覆盖能力
+#     （12-factor 惯例：部署层的注入永远能盖过文件）。
+#
+# 配置文件查找顺序（命中即停，最多读一个）：
+#   1. $LITE3_MONITOR_CONFIG 指定的路径
+#   2. <安装目录>/config/monitor.json       ← 推荐位置，随组件分发
+#   3. /etc/lite3-monitor/config.json       ← 系统级兜底
+#
+# 文件格式：扁平 JSON 对象，键名即环境变量名（大小写不敏感），例如
+#   {"LITE3_CTRL_INVERT_VEL_Y": true, "LITE3_UDP_PORT": 43897}
+# 读失败、不存在、不是合法 JSON 一律静默跳过——配置错误不该让服务起不来。
+# ---------------------------------------------------------------------------
+
+_CONFIG_FILE_ENV = "LITE3_MONITOR_CONFIG"
+_FILE_CONFIG_CACHE: Optional[dict] = None
+
+
+def config_file_candidates() -> List[str]:
+    """返回配置文件候选路径（按优先级）。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return [
+        os.getenv(_CONFIG_FILE_ENV) or "",
+        os.path.join(os.path.dirname(here), "config", "monitor.json"),
+        "/etc/lite3-monitor/config.json",
+    ]
+
+
+def config_file_path() -> Optional[str]:
+    """实际生效的配置文件路径；都没有则返回 None。用于自检与排障输出。"""
+    for path in config_file_candidates():
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def _file_config() -> dict:
+    """读取并缓存配置文件（键名统一大写）。"""
+    global _FILE_CONFIG_CACHE
+    if _FILE_CONFIG_CACHE is not None:
+        return _FILE_CONFIG_CACHE
+    _FILE_CONFIG_CACHE = {}
+    path = config_file_path()
+    if not path:
+        return _FILE_CONFIG_CACHE
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return _FILE_CONFIG_CACHE
+    if isinstance(data, dict):
+        _FILE_CONFIG_CACHE = {str(k).upper(): v for k, v in data.items()}
+    return _FILE_CONFIG_CACHE
+
+
+def _file_value(name: str):
+    """取配置文件中的原始值（未做类型转换）；没有则返回 None。"""
+    return _file_config().get(name.upper())
+
+
 def _get_str(name: str, default: str) -> str:
-    """读取字符串型环境变量，未设置时返回默认值。"""
+    """读取字符串配置，未设置时返回默认值。"""
     value = os.getenv(name)
-    return value if value else default
+    if value:
+        return value
+    raw = _file_value(name)
+    if raw is None or raw is False:
+        return default
+    text = str(raw)
+    return text if text else default
+
 
 
 def _get_int(name: str, default: int) -> int:
-    """读取整型环境变量，解析失败时回退到默认值。"""
+    """读取整型配置：环境变量 > 配置文件 > 默认值，解析失败回退。"""
     value = os.getenv(name)
     if value is None:
+        value = _file_value(name)
+    if value is None or isinstance(value, bool):
         return default
     try:
         return int(value)
-    except ValueError:
+    except (TypeError, ValueError):
         return default
 
 
 def _get_float(name: str, default: float) -> float:
-    """读取浮点型环境变量，解析失败时回退到默认值。"""
+    """读取浮点配置：环境变量 > 配置文件 > 默认值，解析失败回退。"""
     value = os.getenv(name)
     if value is None:
+        value = _file_value(name)
+    if value is None or isinstance(value, bool):
         return default
     try:
         return float(value)
-    except ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -52,18 +131,30 @@ _FALSE_VALUES = {"0", "false", "no", "off", "n", "f", ""}
 
 
 def _get_bool(name: str, default: bool = False) -> bool:
-    """读取布尔型环境变量。
+    """读取布尔配置（环境变量 > 配置文件 > 默认值）。
 
     真：1 / true / yes / on / y / t；假：0 / false / no / off / n / f（均大小写不敏感）。
+    配置文件中也可以直接写 JSON 布尔值 ``true`` / ``false``。
 
     之所以显式列出而不是只判 ``== "true"``：部署时很容易顺手写成 ``=1``，
     只判 "true" 会让这类配置**静默失效**（既没报错也没生效），排查成本很高。
     无法识别时回退默认值，不抛异常——配置错误不该让服务起不来。
     """
     value = os.getenv(name)
-    if value is None:
+    if value is not None:
+        v = str(value).strip().lower()
+        if v in _TRUE_VALUES:
+            return True
+        if v in _FALSE_VALUES:
+            return False
         return default
-    v = value.strip().lower()
+
+    raw = _file_value(name)
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    v = str(raw).strip().lower()
     if v in _TRUE_VALUES:
         return True
     if v in _FALSE_VALUES:

@@ -141,6 +141,20 @@ check_unit_owner "/etc/systemd/system/${SERVICE_NAME}.service" "$TARGET/backend"
 log "拷贝工程文件 ..."
 mkdir -p "$TARGET"
 cp -r "$SRC_DIR/backend"    "$TARGET/"
+
+# 现场配置（config/*.json）：首次安装才拷贝，已存在的不覆盖，避免抹掉现场调参
+if [[ -d "$SRC_DIR/config" ]]; then
+    mkdir -p "$TARGET/config"
+    for cfg in "$SRC_DIR"/config/*.json; do
+        [[ -f "$cfg" ]] || continue
+        cfg_dst="$TARGET/config/$(basename "$cfg")"
+        if [[ -f "$cfg_dst" ]]; then
+            log "保留现有配置: $cfg_dst"
+        else
+            cp "$cfg" "$cfg_dst" && log "已放置配置: $cfg_dst"
+        fi
+    done
+fi
 cp -r "$SRC_DIR/tools"      "$TARGET/" 2>/dev/null || true
 cp    "$SRC_DIR/requirements.txt" "$TARGET/" 2>/dev/null || true
 cp    "$SRC_DIR/README.md"  "$TARGET/" 2>/dev/null || true

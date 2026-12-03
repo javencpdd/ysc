@@ -53,26 +53,46 @@ sudo bash deploy/install.sh /home/djw/monitor2 2
 
 ⚠️ **`--tag` 与 `$2` 二选一**；两者都写会以环境变量优先。
 
-### 2.1 别漏了这个 drop-in（最容易踩）
+### 2.1 控制方向开关：改配置文件，不要写 unit
 
-原装机器上有：
+这三个开关（`INVERT_VEL_X/Y/YAW`）决定"发正值是往哪边走"，**跟具体车的固件方向有关**。
+取值优先级（`backend/config.py` 已实现）：
 
-```ini
-# /etc/systemd/system/lite3-monitor.service.d/override.conf
-[Service]
-Environment=LITE3_CTRL_INVERT_VEL_Y=true
+```
+backend/config.py 默认值  <  <安装目录>/config/monitor.json  <  环境变量（unit / shell）
 ```
 
-`install.sh` **不会生成它**。不加这一行，服务能起来、页面有数据，但 **Y 轴速度方向是反的**。
-从旧机迁移时先确认它是否存在：
+| 位置 | 值 | 说明 |
+|---|---|---|
+| `backend/config.py` | `x=false, y=true, yaw=false` | 代码默认；`y=true` 来自 103 实测（左右与文档相反） |
+| `<安装目录>/config/monitor.json` | 见文件 | **推荐改这里**，随组件分发、重装不丢 |
+| unit 的 `Environment=` | 已移除 | 旧模板写死过 `y=false`，与代码默认值打架，2026-12-04 删除 |
+
+配置文件长这样（`install.sh` 首次安装时放入，已存在则**不覆盖**，保护现场调参）：
+
+```json
+{
+  "LITE3_CTRL_INVERT_VEL_X": false,
+  "LITE3_CTRL_INVERT_VEL_Y": true,
+  "LITE3_CTRL_INVERT_VEL_YAW": false
+}
+```
+
+改完 `sudo systemctl restart lite3-monitor` 生效。**换新车先做方向自检**：手动发一个 `+y`
+（或页面上点"右"），车往右 → 保持；往左 → 把 `Y` 改成 `false`。
+
+若确实不能改安装目录里的文件（例如整目录只读），才用 drop-in 兜底：
 
 ```bash
-ls /etc/systemd/system/lite3-monitor.service.d/ 2>/dev/null || echo "缺 drop-in"
-# 补：
 sudo mkdir -p /etc/systemd/system/lite3-monitor.service.d
-printf '[Service]\nEnvironment=LITE3_CTRL_INVERT_VEL_Y=true\n' | sudo tee /etc/systemd/system/lite3-monitor.service.d/override.conf
+printf '[Service]\nEnvironment=LITE3_CTRL_INVERT_VEL_Y=true\n' \
+  | sudo tee /etc/systemd/system/lite3-monitor.service.d/override.conf
 sudo systemctl daemon-reload && sudo systemctl restart lite3-monitor
 ```
+
+> 老机器的 drop-in（`LITE3_CTRL_INVERT_VEL_Y=true`）现在与配置文件等价，**可以删掉**——
+> 留着不会出错，但两处都写会让"到底哪个生效"变难查。查当前实际生效的配置文件：
+> `python3 -c "import config;print(config.config_file_path())"`（在 `backend/` 下执行）。
 
 ## 3. 环境体检
 

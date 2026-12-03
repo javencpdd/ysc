@@ -1,0 +1,9 @@
+{
+  "_comment": "Lite3 Robot Monitor 现场配置。优先级：代码默认值 < 本文件 < 环境变量。键名与环境变量同名（大小写不敏感）。改完重启服务生效：sudo systemctl restart lite3-monitor",
+
+  "_note_invert": "控制方向开关：若实机『左右/前后/转向』与预期相反，把对应项改为 true。103 实测 y 轴相反，故 y=true；换新车若方向正确，把 y 改回 false。",
+
+  "LITE3_CTRL_INVERT_VEL_X": false,
+  "LITE3_CTRL_INVERT_VEL_Y": true,
+  "LITE3_CTRL_INVERT_VEL_YAW": false
+}

@@ -38,10 +38,10 @@ Environment=LITE3_LOG_LEVEL=INFO
 # 文档 1.2.12 定义：x 正值=前进、y 正值=向右、yaw 正值=向右转。
 # 若实机表现相反（固件与文档不一致，或对"右"的参考系理解不同），
 # 把对应轴改成 true 即可，无需改代码。true/1/yes/on 都可识别。
-Environment=LITE3_CTRL_INVERT_VEL_X=false
-Environment=LITE3_CTRL_INVERT_VEL_Y=false
-Environment=LITE3_CTRL_INVERT_VEL_YAW=false
 
+# 控制方向开关（INVERT_VEL_X/Y/YAW）不在这里写：改 <安装目录>/config/monitor.json，
+# 避免与 backend/config.py 的默认值互相打架（unit 写死会盖过代码默认值）。
+#
 # __VENV_PY__ 由 install.sh 替换为实际解释器（虚拟环境或系统 Python）
 ExecStart=__VENV_PY__ -m uvicorn main:app --host 0.0.0.0 --port __HTTP_PORT__
 

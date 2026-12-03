@@ -54,9 +54,6 @@ Environment=LITE3_ROS_TOPIC_ODOM=/leg_odom2
 Environment=LITE3_ROS_TOPIC_JOINTS=/joint_states
 
 # ---- 速度方向取反（仅当实机方向与文档相反时才开）----
-Environment=LITE3_CTRL_INVERT_VEL_X=false
-Environment=LITE3_CTRL_INVERT_VEL_Y=false
-Environment=LITE3_CTRL_INVERT_VEL_YAW=false
 
 # 关键：先 source ROS，再把 venv 的 site-packages 提到 PYTHONPATH 最前。
 # 否则 /opt/ros/<distro> 下自带的 numpy / PyYAML 等会遮住 venv 里安装的版本。

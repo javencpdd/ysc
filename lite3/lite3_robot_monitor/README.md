@@ -17,8 +17,9 @@
 | **本页** | 架构、接口、模块职责、历史改造 | 二次开发或排查"为什么这么设计"时读 |
 | **历次改造记录** | [`note/`](note/) 与 [`docs/`](docs/) | 过程记录，不是当前行为规范 |
 
-> 三条铁律：① 端口 8000（HTTP）/43900（ROS 桥接）；② `LITE3_CTRL_INVERT_VEL_Y=true`
-> 的 drop-in 不在 `install.sh` 里，漏了会 Y 轴反向；③ 改代码后 `rsync` 覆盖即可，**别重跑 `install.sh`**（会重建 venv）。
+> 三条铁律：① 端口 8000（HTTP）/43900（ROS 桥接）；② 控制方向开关在
+> `<安装目录>/config/monitor.json`（不在 unit 里，换新车先做方向自检）；③ 改代码后 `rsync`
+> 覆盖即可，**别重跑 `install.sh`**（会重建 venv）。
 
 ## 一、架构总览
 
