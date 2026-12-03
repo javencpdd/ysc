@@ -34,7 +34,13 @@ python3 -V                                    # 需 3.8.x（install.sh 用它建
 python3 -c "import venv,ensurepip; print('venv OK')"
 free -g | head -2; df -h / | tail -1          # 目录内含约 32 MB venv
 ss -lntp | grep -E ':8000|:43900' || echo "端口空闲"
-curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 http://192.168.1.120:8554/test   # 200/404 都算通
+
+# 相机流：先探 TCP 端口（8554 是 RTSP，别用 http:// 探，会直接超时返回 000）
+timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.120/8554' && echo "8554 可达" || echo "8554 不可达"
+# 想确认"真有流"而不是"端口开着"：
+ffprobe -v error -rtsp_transport tcp -i rtsp://192.168.1.120:8554/test \
+  -show_entries stream=codec_name,width,height -of default=nw=1 -read_intervals "%+#1"
+# 期望 codec_name=h264 / width=1280 / height=720；没装 ffprobe 就跳过这步
 ```
 
 ### 2.2 在笔记本上（构建前端、往 103 传包的那台）
