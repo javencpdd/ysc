@@ -27,12 +27,26 @@
 
 ## 2. 环境体检
 
+### 2.1 在 103 上（目标机，跑服务的那台）
+
 ```bash
-python3 -V                                   # 3.8.x
+python3 -V                                    # 需 3.8.x（install.sh 用它建 venv）
 python3 -c "import venv,ensurepip; print('venv OK')"
-free -g | head -2; df -h / | tail -1         # 目录内含 32 MB venv
-curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 http://192.168.1.120:8554/test  # 200/404 都算通
+free -g | head -2; df -h / | tail -1          # 目录内含约 32 MB venv
+ss -lntp | grep -E ':8000|:43900' || echo "端口空闲"
+curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 http://192.168.1.120:8554/test   # 200/404 都算通
 ```
+
+### 2.2 在笔记本上（构建前端、往 103 传包的那台）
+
+```bash
+node -v                                        # 构建 frontend/dist 需要
+ssh -o BatchMode=yes ysc@192.168.1.103 "hostname"   # 免密可达
+ls deploy/pack.sh                              # 打包脚本在（产出 deploy/*.tar.gz）
+```
+
+> 体检范围按"谁执行"划分：**Python / 磁盘 / 端口 / 相机流在 103**，
+> **Node 与 SSH 在笔记本**。`install.sh` 只在 103 上跑，笔记本只负责构建与上传。
 
 ## 3. 安装
 

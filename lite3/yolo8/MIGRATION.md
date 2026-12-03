@@ -60,7 +60,9 @@ bash deploy/install-to.sh /home/djw/yolo8 ysc --install --yes
 
 **安装位置铁律**：绝对路径、无空格、无 `#`/`&`、不放 `/tmp`、目录属主 = 运行用户。
 
-## 3. 环境体检（只读）
+## 3. 环境体检（在目标机上执行，只读）
+
+> 以下命令全部在**新主机**上跑（不是笔记本）；笔记本只负责传包。
 
 ```bash
 cat /etc/nv_tegra_release | head -1                                   # R35.4.1
