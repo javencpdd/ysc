@@ -46,15 +46,15 @@ from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+CONSOLE_DIR = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, CONSOLE_DIR)
 
 from configlib import (CONFIG_VERSION, DEFAULT_TOKEN, ConfigError,  # noqa: E402
                        atomic_write, backup_and_write, deep_merge,
                        load_config, needs_restart, strip_sensitive,
                        validate_config)
 
-APP_DIR = "/home/test/yolo8"
-CONSOLE_DIR = os.path.join(APP_DIR, "console")
+APP_DIR = os.path.dirname(CONSOLE_DIR)
 STATIC_DIR = os.path.join(CONSOLE_DIR, "static")
 LOG_DIR = os.path.join(APP_DIR, "logs")
 CONFIG_PATH = os.path.join(APP_DIR, "config", "yolo8.json")

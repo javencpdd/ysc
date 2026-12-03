@@ -1,141 +1,118 @@
-# yolo8 安装到新 Lite3 主机（MIGRATION）
+# YOLOv8 手动部署到 Lite3
 
-> **统一格式**：三个组件同序（速览 / 前提 / 指定目录 / 体检 / 安装 / 验收 / 回滚 / 关系），
-> 本文件 0~7 为主线、8+ 为专属附录；monitor 的目录只是脚本参数，该节已并入其安装章（共 0~6）。
-> 另两份：[`../lite3_robot_monitor/MIGRATION.md`](../lite3_robot_monitor/MIGRATION.md)、
-> [`../../common/ai-detect/MIGRATION.md`](../../common/ai-detect/MIGRATION.md)。
->
-> 本目录是**从 103（`/home/test/yolo8`）剥离运行产物后的代码与资产**，不是 103 的实时工作副本
-> （没有 `logs/`、`pic/`、`deploy/backup-*`）。
+## 0. 本次安装
 
-## 0. 一页速览
+| 项目 | 本文示例 |
+| --- | --- |
+| 部署主机 | `192.168.1.103`，登录和运行账号均为 `ysc` |
+| 安装目录 | `/home/djw/yolo8` |
+| 相机源 | 120 提供的 `rtsp://192.168.1.120:8554/test` |
+| 控制台 | `http://192.168.1.103:8090/` |
 
-| 项 | 值 |
-|---|---|
-| 组件 | 检测+推流 worker（`lite3-yolo-publish`）、Web 控制台（`lite3-yolo-console`）、可选 rosbridge |
-| 端口 | **8090**（控制台）、9090（rosbridge，仅 dual 模式） |
-| 默认目录 | `/home/test/yolo8` |
-| 可改 | ✅ 安装目录与运行用户——`deploy/install-to.sh` 自动改写 23 处路径（§2） |
-| 运行用户 | 默认 `ysc`；unit 的 `User=` / `HOME=` 与目录属主必须一致 |
-| 自启 | console 自启；**worker 不自启**（既定设计，需要时 `ctl start yolo`） |
-| 验收 | `curl -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/` → 200/302 |
+流程是在开发机上传迁移包，在 103 安装一次，然后填好配置并启动控制台。检测和推流服务按需开启。已有迁移包时可以直接到第 3 节。
 
-## 1. 前提（硬门槛）
+## 1. 目标机前提
 
-| 项 | 要求 | 不一致的后果 |
-|---|---|---|
-| SoC | Jetson Xavier NX（aarch64，6 核，6 GiB） | — |
-| 系统 / JetPack | Ubuntu 20.04.6 / kernel `5.10.120-tegra` / **R35.4.1** | 差一代要重导 engine |
-| CUDA / TensorRT | 11.4.19 / **8.5.2.2** | **跨版本 engine 加载失败**，必须重导出 |
-| GStreamer | 1.16.3 + `nvv4l2h264enc` `rtmpsink` `rtspsrc` `v4l2src` `jpegdec` | 缺 `nvv4l2h264enc` → 软编码，帧率腰斩 |
-| ROS | `/opt/ros/foxy`（只有 ROS2 通路需要） | 纯 RTMP 推流可缺 |
-| Python | 3.8.10（**系统 python3，无 venv**） | 3.9+ 语法在真机直接炸 |
-| 磁盘 / swap | ≥5 GB 空闲、建议 3 GB swap | 磁盘保护会主动停抓拍 |
+本文以 Jetson Xavier NX、JetPack R35.4.1、TensorRT 8.5.2.2 和系统 Python 3.8 为参考环境。TensorRT 引擎随 GPU 和 TensorRT 版本匹配，换机时若引擎无法加载，用同包的 ONNX 或 PT 在目标环境重导出。
 
-**RK3588 的 120 不能迁**：无 CUDA/TRT/ROS，要替换模型、推理、编码三层，等于重写。
+安装脚本需要 `rsync`。控制台使用系统 Python 3，检测和推流还依赖 NumPy、OpenCV、TensorRT 和 GStreamer。当前 worker 启动脚本会加载 `/opt/ros/foxy/setup.bash`，只推 RTMP 时也需要该文件。运行账户更换后，应以新账户验证 Python 导入。
 
-## 2. 指定安装目录
+## 2. 开发机打包并上传
 
-单元里有 **23 处** `/home/test/yolo8` 写死，另有 `User=ysc`、`HOME=/home/ysc`，
-以及 `deploy/scripts/*.sh` 与 `install-retention.sh` 里的 `APP_DIR`。**不要手工 sed**，用脚本：
+用 Git Bash 进入本地 `lite3/yolo8` 工程根目录，执行以下命令。
 
 ```bash
-cd /path/to/yolo8
-
-# ① 只落盘 + 改写路径（不碰 systemd，先检查）
-bash deploy/install-to.sh /home/djw/yolo8 ysc
-
-# ② 确认无误后：落盘 + 改写 + 装单元（不 enable、不 start）
-bash deploy/install-to.sh /home/djw/yolo8 ysc --install --yes
+bundle_dir=$(mktemp -d) &&
+  SRC="$PWD" bash deploy/make-migration-bundle.sh "$bundle_dir" &&
+  scp "$bundle_dir"/yolo8-migration-*.tgz ysc@192.168.1.103:/tmp/lite3-yolo8-migration.tgz
 ```
 
-| 步骤 | 动作 |
-|---|---|
-| 校验 | 绝对路径、无空格 / `#` / `&`、不在 `/tmp`；运行用户必须存在 |
-| 复制 | `src console deploy config model note MIGRATION.md`；排除 `logs/ pic/ deploy/backup-* __pycache__ *.pyc .trt-timing-cache model/exports` |
-| 改写路径 | 4 个 unit + `deploy/scripts/*.sh` + `install-retention.sh` 里的 `/home/test/yolo8` → 目标目录 |
-| 改写用户 | 单元 `User=` → 指定用户；`Environment=HOME=` → 该用户家目录 |
-| 建目录 | `logs/ pic/ model/exports/` |
-| 装单元 | `--install` 时 `cp` 到 `/etc/systemd/system` + `daemon-reload` |
+已有迁移包时，上传到 103 的 `/tmp/lite3-yolo8-migration.tgz` 即可。打包清单见第 8 节。
 
-**安装位置铁律**：绝对路径、无空格、无 `#`/`&`、不放 `/tmp`、目录属主 = 运行用户。
+## 3. 登录 103 并检查环境
 
-## 3. 环境体检（在目标机上执行，只读）
-
-> 以下命令全部在**新主机**上跑（不是笔记本）；笔记本只负责传包。
+在开发机用 `ssh ysc@192.168.1.103` 登录。下面的命令均在 103 上执行。
 
 ```bash
-cat /etc/nv_tegra_release | head -1                                   # R35.4.1
-python3 -c "import tensorrt as t; print(t.__version__)"               # 8.5.2.2
-python3 -c "import numpy,cv2,gi; print(numpy.__version__, cv2.__version__)"
-gst-inspect-1.0 nvv4l2h264enc >/dev/null && echo nvenc:OK || echo nvenc:MISSING
-python3 --version; df -h / | tail -1; free -g | head -2
+id -un
+command -v rsync
+python3 --version
+python3 -c 'import numpy, cv2, gi, tensorrt; print(numpy.__version__, cv2.__version__, tensorrt.__version__)'
+head -n 1 /etc/nv_tegra_release
+gst-inspect-1.0 nvv4l2h264enc >/dev/null && echo '硬件编码可用'
+test -r /opt/ros/foxy/setup.bash && echo 'ROS Foxy 环境可用'
+df -h /home/djw
+ss -ltn '( sport = :8090 )'
 ```
 
-⚠️ **`numpy` / `cv2` 可能是用户级安装**（`~ysc/.local`）。换运行用户后会回落到 apt 旧版
-（实测 1.23.1/4.9.0 → 1.17.4/4.2.0）：
+应以 `ysc` 运行检查。首次安装时 8090 应空闲，`ss` 只显示表头。检查失败时先补齐对应依赖，部署脚本本身只负责安装工程文件和服务单元。
+
+## 4. 在 103 安装并配置
+
+### 解包并安装一次
 
 ```bash
-sudo -u <新用户> python3 -c "import numpy,cv2;print(numpy.__version__,cv2.__version__)"
-# 掉版本就补：sudo -u <新用户> pip3 install --user numpy==1.23.1 opencv-python==4.9.0.80
-# 现场无外网：cp -a /home/ysc/.local/lib/python3.8/site-packages/{numpy,cv2}* → 目标用户 .local
+if [ ! -d /home/djw/yolo8 ]; then
+  sudo install -d -m 0755 -o ysc -g "$(id -gn ysc)" /home/djw/yolo8
+fi
 ```
-
-## 4. 安装
-
-### 4.1 两条来源
-
-| 来源 | 做法 |
-|---|---|
-| **迁移包**（一个 tar） | `tar xzf yolo8-migration-*.tar.gz -C /tmp/pkg` → `bash /tmp/pkg/deploy/install-to.sh <目标> <用户> --install` |
-| **本目录**（已入库的代码） | 直接在本目录跑 `deploy/install-to.sh`（_install-to.sh 会用 rsync 复制_） |
-
-> ⚠️ 不要把 `/tmp/pkg` 当安装目录（`/tmp` 会被清理）。
-
-### 4.2 装完必改四处
-
-`<目标目录>/config/yolo8.json`：
-
-| 字段 | 现在 | 改成 |
-|---|---|---|
-| `console.token` | `CHANGE_ME_ON_TARGET_HOST` 占位符 | 强令牌（不改为空口令） |
-| `console.allowed_cidrs` | 旧机网段 | 目标机管理网段 |
-| `source.rtsp_url` | `rtsp://192.168.1.120:8554/test` | 目标机相机流 |
-| `stream.rtmp_url` | `rtmp://172.31.68.227:1936/live/lite3_yolo` | 目标机 RTMP 与 stream key |
-
-改完必须 `restart console`（`EnvironmentFile` 只在启动时读一次）。
-
-## 5. 验收
 
 ```bash
-sudo chown -R ysc:ysc /home/djw/yolo8                     # 属主必须 = User=
-<目标目录>/deploy/lite3-publish-ctl.sh start console
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/   # 200/302
-systemctl show lite3-yolo-console -p User -p WorkingDirectory      # 与目标目录一致
-<目标目录>/deploy/lite3-publish-ctl.sh start yolo                  # 需要推流时
-tail -f <目标目录>/logs/yolo-publish.log                           # 冷启约 35 s
+stage=$(mktemp -d) &&
+  tar -xzf /tmp/lite3-yolo8-migration.tgz -C "$stage" &&
+  bash "$stage/deploy/install-to.sh" /home/djw/yolo8 ysc --install
 ```
 
-`ffprobe` 才是 RTMP 真通的证据（`push-buffer` 返回值不可靠）：
+核对脚本打印的源目录、安装目录和运行账号，然后输入 `y`。这一遍会复制文件、改写路径并注册 systemd 单元，服务留待配置完成后手动启动。已有配置优先保留。
+
+如果源码已通过其他方式放到 103，直接进入那份源码的根目录，运行 `bash deploy/install-to.sh /home/djw/yolo8 ysc --install`。目标目录应由 `ysc` 管理并可写，安装目录应是 `/tmp` 之外的绝对路径。
+
+### 修改运行配置
+
+编辑 `/home/djw/yolo8/config/yolo8.json`。
+
+| 字段 | 填写内容 |
+| --- | --- |
+| `console.token` | 控制台访问令牌，替换包内的占位值 |
+| `console.allowed_cidrs` | 管理电脑所在网段，例如 `192.168.1.0/24` |
+| `source.rtsp_url` | 实际相机源，本文为 `rtsp://192.168.1.120:8554/test` |
+| `stream.rtmp` 和 `stream.rtmp_url` | 需要推流时将 `rtmp` 设为 `true`，并填写实际推流地址 |
+
+保存后可以先检查 JSON 语法。
 
 ```bash
-ffprobe -v error -show_entries stream=codec_name,width,height -of default=nw=1 rtmp://<远端>/live/<key>
+python3 -m json.tool /home/djw/yolo8/config/yolo8.json >/dev/null
 ```
+
+## 5. 启动与验收
+
+先启动控制台，确认服务用 `ysc` 运行，工作目录为 `/home/djw/yolo8/console`。
+
+```bash
+sudo systemctl start lite3-yolo-console.service
+systemctl show lite3-yolo-console.service -p ActiveState -p User -p WorkingDirectory
+curl -fsS http://127.0.0.1:8090/healthz
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/
+```
+
+服务应为 `active`，`/healthz` 应返回 `"ok": true`，首页 `/` 应返回 HTTP 200。若健康检查通过但首页返回 404，检查安装目录的 `console/static/index.html`，并确认已使用新版 `console/server.py`。然后从管理电脑浏览 `http://192.168.1.103:8090/`。确认控制台工作后，如需检测或推流，再执行以下命令。
+
+```bash
+sudo systemctl start lite3-yolo-publish.service
+tail -n 50 /home/djw/yolo8/logs/yolo-publish.log
+```
+
+需要确认 RTMP 是否可以播放时，用 `ffprobe` 检查实际的播放地址和视频流信息。首次验收完成后，如需让控制台随系统启动，执行 `sudo systemctl enable lite3-yolo-console.service`。
 
 ## 6. 更新与回滚
 
+更新时先上传并解开新包，再运行第 4 节同一条安装命令。目标目录已有的 `config/yolo8.json`、`deploy/yolo-publish.env`、日志和抓拍目录会保留。更新完成后，重启正在运行的服务。
+
 ```bash
-# 只更新代码（不重装单元）
-rsync -a --exclude logs/ --exclude pic/ <新包>/ <目标目录>/
-<目标目录>/deploy/lite3-publish-ctl.sh restart
-
-# 回滚（归档里有 unit + drop-in + 数据）
-sudo tar xzf /home/ysc/lite3-service-backup/yolo-<stamp>.tar.gz -C /
-sudo systemctl daemon-reload && sudo systemctl enable --now lite3-yolo-console
-
-# 彻底卸载
-sudo bash ../tools/lite3-service-clean/clean-lite3-services.sh --yes --purge --services yolo
+sudo systemctl try-restart lite3-yolo-console.service lite3-yolo-publish.service
 ```
+
+如需停用、归档或卸载，请按 [Lite3 服务清理工具](../tools/lite3-service-clean/README.md) 的 YOLO8 组件说明操作。
 
 ## 7. 与其它组件的关系
 
@@ -201,7 +178,7 @@ tar tzf yolo8-migration-*.tar.gz | grep -cE 'backup-|\.bak-|__pycache__|amd\.eng
 grep -rc 'jack1[4]19\|1761f47[d]560a' . 2>/dev/null | grep -v ':0'   # 必须为空
 ```
 
-## 附：权威流程
+## 附：历史迁移与运维资料
 
-逐阶段（0→7）、双机并存冲突、完整验收清单与常见坑见
-[`note/23-yolo8移植部署流程.md`](note/23-yolo8移植部署流程.md)；ctl 与运维见 [`deploy/README.md`](deploy/README.md)。
+旧机部署记录、双机并存与排障见 [`note/23-yolo8移植部署流程.md`](note/23-yolo8移植部署流程.md)。
+日常运维见 [`deploy/README.md`](deploy/README.md)。

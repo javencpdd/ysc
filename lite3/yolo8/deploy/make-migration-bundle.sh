@@ -27,12 +27,16 @@ if grep -rqE 'jack1[4]19|1761f47[d]560a2ec3c278215a733d57f0' "$SRC" 2>/dev/null;
 fi
 
 cd "$SRC"
+items=(src console deploy config note model)
+for file in MIGRATION.md README.md; do
+  if [ -f "$file" ]; then items+=("$file"); fi
+done
 tar czf "$PKG" \
   --exclude=logs --exclude=pic \
   --exclude=deploy/backup-* --exclude=__pycache__ \
   --exclude=model/yolov8n_amd.engine --exclude=model/exports --exclude=model/uploads \
   --exclude='*.bak-*' --exclude=.git --exclude='*.pyc' \
-  src console deploy config note model
+  "${items[@]}"
 
 # 自检：排除项一个都不该出现
 BAD="$(tar tzf "$PKG" | grep -cE 'backup-|\.bak-|__pycache__|amd\.engine|/logs/|/pic/|exports/|uploads/|\.pyc|\.git/' || true)"
