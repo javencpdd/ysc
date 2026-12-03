@@ -9,6 +9,9 @@
 | `103-感知导航主机/` | `lite` | NVIDIA Jetson NX / ROS 感知、定位、建图、导航、视频检测 | [README](103-感知导航主机/README.md) |
 | `120-运动控制主机/` | `ysc` | Rockchip RK3588 / `jy_exe` 运动控制、相机流、外推、无线热点 | [README](120-运动控制主机/README.md) |
 
+另有一份跨仓审计：[`103-home-test-上传GitHub审计清单.md`](103-home-test-上传GitHub审计清单.md)
+——把 103 的 `/home/test` 上传 GitHub 前的合规与体积清理清单，仅在上传前查阅。
+
 ## 跨主机基线（原 `operations/host-maintenance.md` 的结论）
 
 两机在 `192.168.1.0/24` 业务网互补，控制链与视频链各一条：

@@ -1,12 +1,14 @@
 # 视频与流媒体
 
-本目录记录 120 主机的相机采集、MediaMTX、RTSP 协议和 RTMP 外部转发。
+120 的相机采集、MediaMTX 发布、RTSP→RTMP 外推。**先看 `推流链路.md`**，其余按需。
 
-| 文件 | 内容 | 使用方式 |
-| --- | --- | --- |
-| [实时流媒体服务分析.md](实时流媒体服务分析.md) | `rtsp_stream.service`、MediaMTX、GStreamer 与本机 `/test` 流 | 排查摄像头、端口或本机 RTSP 流时阅读。 |
-| [实时流媒体应用代码分析.md](实时流媒体应用代码分析.md) | RTSP 协议、MediaMTX 运行与配置细节 | 进行协议级诊断或调整服务器配置前阅读。 |
-| [实时流媒体转推流记录.md](实时流媒体转推流记录.md) | 本机 RTSP 到外部 RTMP 的实现、验证和管理方式 | 管理 `rtmp-forward.service` 或排查外部推流时阅读。 |
-| [rtsp_stream/](rtsp_stream/README.md) | 方案级分析归档（2026-09-04）：架构分析、SRS RTMP 迁移、4G/5G 公网改造 | 做协议迁移、公网图传改造或整改双服务器部署前阅读。 |
+| 文件 | 内容 | 什么时候用 |
+|---|---|---|
+| [推流链路.md](推流链路.md) | **主文档**：两条链路、端口、目录角色、P0/P1/P2 遗留问题、五条维护红线 | 任何时候先读这篇 |
+| [运维-RTSP转RTMP外推.md](运维-RTSP转RTMP外推.md) | 外推的换地址、重启、排障、系统级迁移、失败保护（`MAX_CONNECT_FAILURES`） | 远端看不到画面 / 要改推流目标 |
+| [参考-RTSP协议与MediaMTX.md](参考-RTSP协议与MediaMTX.md) | RTSP 信令、SDP、会话释放、鉴权、可观察性（协议级） | 做协议级诊断 |
+| [方案-SRS迁移.md](方案-SRS迁移.md) | 推 SRS 的可行性与改造（路径 A：ZLMediaKit `addStreamPusherProxy` 零代码转推） | 要换服务端 |
+| [方案-4G公网图传.md](方案-4G公网图传.md) | 4G/5G 公网回传：SRT 推 + WebRTC 播、latency 调优、排障表 | 要出公网 |
+| `push_video_4g.sh` | 4G 版推流脚本（`probe`/`srt`/`rtmp` 三模式） | 公网回传实验 |
 
-不要在 `rtsp_stream.service` 运行时手工启动第二份 `mediamtx`；它会与现有实例争用 RTP/RTCP 端口。
+**红线**：`rtsp_stream.service` 运行时**不要**手工再起一份 `mediamtx`，也不要启用备用 MediaMTX（抢端口/抢相机）。

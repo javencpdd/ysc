@@ -11,7 +11,7 @@
 | 读懂厂商 ROS 栈 | [`hosts/103-感知导航主机/lite_cog_ros2/`](hosts/103-感知导航主机/lite_cog_ros2/README.md) | 12 个一级目录的源码导读 |
 | 跑建图 / 自主导航 | [`scan-planner-note/`](scan-planner-note/README.md) | SCAN-Planner × Lite3 全流程 |
 | 做巡检 / 火焰检测 | [`patrol/`](patrol/README.md) | 算法方案 + 执行方案 + 3D 升级评估 |
-| 看项目该不该做、怎么做 | [`project/`](project/) | 规划与决策，不含操作步骤 |
+| 看项目该不该做、怎么做 | [`project/`](project/README.md) | 规划与决策，不含操作步骤 |
 | 查老资料 / 手册 / PDF | `backup/` | 仅历史参考，不随代码更新 |
 
 ## 二、目录一览
