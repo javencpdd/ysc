@@ -25,6 +25,7 @@ lite3/
 │   ├── project/               # 项目规划与可行性评估
 │   └── backup/                # 归档资料
 ├── lite3_robot_monitor/       # 早期监控应用与前端原型；非 103 部署权威版本
+├── vision-labs/               # 视觉/感知实验台：8004 预览 / 8005 检测页 / 8006 广角桥 / 3D 障碍物
 ├── tools/                     # 与 Lite3 主机配套的工具
 │   ├── lite3-wifi-mode/       # 120 热点双模（field/online）与看门狗 v2
 │   └── add-lite3-route.bat    # PC 侧到 192.168.1.0/24 的持久化路由（需管理员）
