@@ -82,12 +82,12 @@ def resolve_app_id(site: dict, kind: str, cli_value: str = "") -> str:
     """
     raw = (cli_value or "").strip()
     if not raw:
-        raw = (site.get("APP_ID") or "").strip()
+        raw = unquote(site.get("APP_ID", ""))
     if not raw:
-        raw = (site.get(APP_ID_KEY_OF_KIND[kind]) or "").strip()
+        raw = unquote(site.get(APP_ID_KEY_OF_KIND[kind], ""))
     if not raw:
         other = CONSOLE_APP_ID_KEY if kind == "detect" else APP_ID_KEY
-        raw = (site.get(other) or "").strip()
+        raw = unquote(site.get(other, ""))
     if not raw:
         return DEFAULT_APP_ID
     return check_app_id(raw)
@@ -109,6 +109,31 @@ def _upsert(lines: list, key: str, value: str) -> None:
     lines.append("%s=%s" % (key, value))
 
 
+def unquote(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def strip_comment(value: str) -> str:
+    """从值中去掉以空白分隔的注释，保留引号内和 URL 中的 #。"""
+    quote = ""
+    escaped = False
+    for index, char in enumerate(value):
+        if escaped:
+            escaped = False
+        elif char == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and index and value[index - 1].isspace():
+            return value[:index].strip()
+    return value.strip()
+
+
 def parse_env(path: str) -> dict:
     """读 KEY=VALUE 文件（忽略注释/空行/非法行）。"""
     out: dict = {}
@@ -119,11 +144,12 @@ def parse_env(path: str) -> dict:
                 if not line or line.lstrip().startswith("#"):
                     continue
                 key, sep, val = line.partition("=")
+                key = key.strip()
                 if not sep or not key or not key.replace("_", "").isalnum():
                     continue
                 if key[0].isdigit() or key != key.upper():
                     continue
-                out[key.strip()] = val
+                out[key] = strip_comment(val)
     except OSError as exc:
         print("读取 %s 失败：%s" % (path, exc), file=sys.stderr)
         raise SystemExit(2)
@@ -219,9 +245,14 @@ def main() -> int:
                     help="部署身份（ADR-017）：决定 unit 名/env 文件名/helper 路径；"
                          "缺省 m20。也可写在 site.env 的 APP_ID= 里")
     ap.add_argument("--out", default="-")
+    ap.add_argument("--get", nargs="+", metavar="KEY", help="按指定顺序每行输出一个配置值")
     args = ap.parse_args()
 
     site = parse_env(args.site) if args.site else {}
+    if args.get:
+        for key in args.get:
+            _write_stdout(unquote(site.get(key, "")) + "\n")
+        return 0
     try:
         app_id = resolve_app_id(site, args.kind, args.app_id)
     except IdentityError as exc:
@@ -232,7 +263,7 @@ def main() -> int:
     # "/home/..." 改写成 "C:/Program Files/..."，而**文件内容不会被改写**。
     base_dir = (
         args.base_dir
-        or site.get("DEPLOY_DIR", "")
+        or unquote(site.get("DEPLOY_DIR", ""))
         or os.environ.get("RENDER_BASE_DIR", "")
         or os.environ.get("M20AI_BASE_DIR", "")
     )

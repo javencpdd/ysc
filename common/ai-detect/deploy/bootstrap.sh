@@ -51,25 +51,27 @@ command -v ffmpeg  >/dev/null 2>&1 || missing+=("ffmpeg")
 command -v python3 >/dev/null 2>&1 || missing+=("python3")
 if [[ ${#missing[@]} -gt 0 ]]; then
     warn "缺少：${missing[*]}"
-    say "尝试 apt 安装（需要 sudo，口令为半角单引号）..."
-    printf "'\n" | sudo -S apt-get update -qq
-    printf "'\n" | sudo -S apt-get install -y -qq "${missing[@]}" \
+    say "尝试 apt 安装（需要 sudo）..."
+    sudo apt-get update -qq
+    sudo apt-get install -y -qq "${missing[@]}" \
         || die "apt 安装失败，请手动安装：${missing[*]}"
 fi
-say "ffmpeg   : $(ffmpeg -version 2>/dev/null | head -1 | cut -d' ' -f1-3)"
+say "ffmpeg   : $(ffmpeg -version 2>/dev/null | awk 'NR == 1 { print $1, $2, $3 }')"
 say "python3  : $(python3 --version 2>&1)"
-python3 -c 'import sys; assert sys.version_info >= (3, 6), "python3 版本过低"' \
-    || die "python3 >= 3.6  required（本工程零第三方依赖，标准库即可运行）"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' \
+    || die "需要 Python 3.8 或以上（使用标准库，无需 pip 依赖）"
 
 # ---- 2. 目录骨架（与 store.py 的六个子目录一一对应） ----------------------
-mkdir -p "$BASE"/{spool,raw,results,alerts,log,tmp}
+mkdir -p "$BASE"/{spool,raw,results,alerts,saved,log,tmp}
 chmod 750 "$BASE"
 say "目录骨架：spool/ raw/ results/ alerts/ log/ tmp/"
 
 # ---- 3. 配置文件（不覆盖已有） -------------------------------------------
 if [[ ! -f "$ENV_FILE" ]]; then
-    cp "$BASE/deploy/m20-ai-detect.env.example" "$ENV_FILE"
-    chmod 600 "$ENV_FILE"
+    profile=()
+    if [[ $APP_ID == lite3 ]]; then profile=(--site "$BASE/deploy/profiles/lite3-single.env"); fi
+    (umask 077; python3 "$BASE/deploy/render_env.py" --site "" "${profile[@]}" \
+        --kind detect --app-id "$APP_ID" --base-dir "$BASE" --out "$ENV_FILE")
     say "已生成 $ENV_FILE（权限 600）；请 review 后再启动"
     # 新平台不要用这份"参考部署"默认值硬跑：按平台挑一个 profile 追加进去
     # （同名键后者覆盖前者），至少改掉 M20AI_SOURCES 的相机地址。
@@ -80,10 +82,6 @@ if [[ ! -f "$ENV_FILE" ]]; then
     if [[ ${#avail_profiles[@]} -gt 0 ]]; then
         say "  可用平台 profile：${avail_profiles[*]}"
         say "  追加示例：cat deploy/profiles/lite3-single.env >> $ENV_FILE"
-    fi
-    # 提示：这是从模板拷出来的，身份键没写（缺省 m20 靠文件名前缀兜底反查）。
-    if [[ "$APP_ID" != "m20" ]]; then
-        warn "APP_ID=$APP_ID 但新 env 未写 M20AI_APP_ID；建议补一行：M20AI_APP_ID=$APP_ID"
     fi
 else
     say "$ENV_FILE 已存在，跳过（保留你的修改）"
@@ -98,18 +96,19 @@ if render_units_into "$UNIT_TMP"; then
     say "  已按 APP_ID=$APP_ID 渲染 unit（WorkingDirectory=$BASE, User=$RUN_USER）"
 else
     warn "render_units.py 失败，退回 deploy/ 下提交的缺省 unit（仅适用于 APP_ID=m20）"
+    [[ "$APP_ID" == "m20" ]] || die "无法为 $APP_ID 渲染 unit"
     cp "$BASE/deploy/m20-ai-detect.service" "$UNIT_TMP/$UNIT"
     cp "$BASE/deploy/m20-ai-console.service" "$UNIT_TMP/$CONSOLE_UNIT"
 fi
-printf "'\n" | sudo -S install -m 644 "$UNIT_TMP/$UNIT" "/etc/systemd/system/$UNIT"
-printf "'\n" | sudo -S systemctl daemon-reload
+sudo install -m 644 "$UNIT_TMP/$UNIT" "/etc/systemd/system/$UNIT"
+sudo systemctl daemon-reload
 # 开机自启默认不开启（ADR-008：用户要求重启后手动启动，aiDetect up --all）。
 # 本脚本不再自动 enable，也不触碰既有状态——曾 enable 过的保留 enabled。
 en="$(systemctl is-enabled "$UNIT" 2>/dev/null || true)"
 say "unit 已安装。开机自启：${en:-disabled}（不再自动 enable；需要时：sudo systemctl enable $UNIT）"
 
 # ---- 5. logrotate（文件日志 + journal 双轨，防 raw/ 打爆 eMMC） -----------
-cat > /tmp/"$APP_ID"-ai-detect.logrotate <<EOF
+cat > "$UNIT_TMP/logrotate" <<EOF
 $BASE/log/*.log {
     daily
     rotate 7
@@ -120,15 +119,13 @@ $BASE/log/*.log {
     copytruncate
 }
 EOF
-printf "'\n" | sudo -S install -m 644 /tmp/"$APP_ID"-ai-detect.logrotate "$LOGROTATE_CONF"
-rm -f /tmp/"$APP_ID"-ai-detect.logrotate
+sudo install -m 644 "$UNIT_TMP/logrotate" "$LOGROTATE_CONF"
 say "logrotate 已安装（$LOGROTATE_CONF，log/ 保留 7 天）"
 
 # ---- 6. 首次门禁：不启动服务，先跑 doctor ---------------------------------
 say "运行 doctor 门禁（V0″）..."
 set +e
-( cd "$BASE" && set -a && . "./$ENV_BASENAME" && set +a \
-    && PYTHONPATH="$BASE/src" python3 -m m20_ai_detect doctor )
+run_ai_doctor "$BASE" "$ENV_FILE"
 rc=$?
 set -e
 if [[ $rc -ne 0 ]]; then

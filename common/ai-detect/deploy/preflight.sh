@@ -244,7 +244,7 @@ if sudo -n -l /usr/local/sbin/m20-ai-console-helper >/dev/null 2>&1; then
 elif sudo -n true 2>/dev/null; then
     ok "受控提权" "全权免密 sudo 可用"
 else
-    warn "受控提权" "helper/sudo 均不可免密（首次部署需手工输口令；GOS 口令为半角单引号 '）"
+    warn "受控提权" "helper/sudo 均不可免密（首次部署需手工输口令）"
 fi
 
 # ---------- 结论 ----------

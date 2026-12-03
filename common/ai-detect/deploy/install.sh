@@ -22,6 +22,7 @@
 #      缺省 m20 ⇒ 与改造前逐字一致。改名的完整流程见 deploy/migrate-rename.sh
 # ============================================================
 set -euo pipefail
+umask 077
 
 PROJ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJ_ROOT"
@@ -36,25 +37,9 @@ SKIP_TESTS="${SKIP_TESTS:-0}"
 NO_RESTART="${NO_RESTART:-0}"
 WITH_ENV=0
 CHECK_ONLY=0
+APP_ID_GIVEN="${APP_ID:-}"
 #: 缺省身份 = 原 M20 部署（保证老 site.env 渲染/路径一字不变）
 APP_ID="${APP_ID:-m20}"
-
-# 部署前统一配置：site.env 里的 DEPLOY_HOST / DEPLOY_DIR / APP_ID 作为默认值
-#（显式传入的不覆盖）
-if [[ -f "$SITE_ENV" ]]; then
-    if [[ -z "$HOST_GIVEN" ]]; then
-        _h="$(sed -n 's/^DEPLOY_HOST=//p' "$SITE_ENV" | head -1)"
-        [[ -n "$_h" ]] && HOST="$_h"
-    fi
-    if [[ -z "$DIR_GIVEN" ]]; then
-        _d="$(sed -n 's/^DEPLOY_DIR=//p' "$SITE_ENV" | head -1)"
-        [[ -n "$_d" ]] && REMOTE_DIR="$_d"
-    fi
-    if [[ -z "${APP_ID_GIVEN:-}" ]]; then
-        _a="$(sed -n 's/^APP_ID=//p' "$SITE_ENV" | head -1)"
-        [[ -n "$_a" ]] && APP_ID="$_a"
-    fi
-fi
 
 say()  { printf "\033[36m[deploy]\033[0m %s\n" "$*"; }
 warn() { printf "\033[33m[deploy][warn]\033[0m %s\n" "$*" >&2; }
@@ -62,18 +47,33 @@ die()  { printf "\033[31m[deploy][fail]\033[0m %s\n" "$*" >&2; exit 1; }
 
 usage() { sed -n '3,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 
+# 部署和渲染共用解析，显式环境变量和命令行优先。
+if [[ -f "$SITE_ENV" ]]; then
+    settings=$("$PYTHON" deploy/render_env.py --site "$SITE_ENV" --get DEPLOY_HOST DEPLOY_DIR APP_ID) ||
+        die "无法读取 $SITE_ENV"
+    mapfile -t site_settings <<< "$settings"
+    [[ -n "$HOST_GIVEN" || -z ${site_settings[0]:-} ]] || HOST=${site_settings[0]}
+    [[ -n "$DIR_GIVEN" || -z ${site_settings[1]:-} ]] || REMOTE_DIR=${site_settings[1]}
+    [[ -n "$APP_ID_GIVEN" || -z ${site_settings[2]:-} ]] || APP_ID=${site_settings[2]}
+fi
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --check)       CHECK_ONLY=1; shift ;;
         --no-restart)  NO_RESTART=1; shift ;;
         --skip-tests)  SKIP_TESTS=1; shift ;;
         --with-env)    WITH_ENV=1; shift ;;
-        --app-id)      APP_ID="${2:-}"; APP_ID_GIVEN=1; shift 2 ;;
+        --app-id)      [[ $# -ge 2 ]] || die "--app-id 需要值"; APP_ID="$2"; shift 2 ;;
         -h|--help)     usage; exit 0 ;;
         -*)            die "未知参数：$1（--help 看用法）" ;;
         *)             HOST="$1"; shift ;;
     esac
 done
+
+REMOTE_DIR=${REMOTE_DIR%/}
+if [[ ! $REMOTE_DIR =~ ^(/[[:alnum:]_.-]+)+$ || "$REMOTE_DIR/" == */../* || "$REMOTE_DIR/" == */./* ]]; then
+    die "DEPLOY_DIR 需要是绝对路径，各段仅使用字母、数字、点、下划线或连字符，不含 . 或 .. 路径段"
+fi
 
 # APP_ID 字符集校验（与 src/m20_ai_detect/identity.py 的 APP_ID_RE 一致）：
 # 非法值会让 systemd unit 名/env 文件名跟着坏掉，必须在本地就拦下
@@ -216,6 +216,11 @@ fi
 say "3/6 远端备份"
 TS="$(date +%Y%m%d-%H%M%S)"
 ssh "$HOST" "set -e
+  if [ -d $REMOTE_DIR ] && [ ! -f $REMOTE_DIR/src/m20_ai_detect/__init__.py ] &&
+     [ -n \"\$(find $REMOTE_DIR -mindepth 1 -maxdepth 1 ! -name .backup -print -quit)\" ]; then
+    echo '目标目录非空且不是现有 AI Detect 工程。请核对 DEPLOY_DIR。' >&2
+    exit 1
+  fi
   mkdir -p $REMOTE_DIR/.backup
   if [[ -d $REMOTE_DIR/src ]]; then
     tar czf $REMOTE_DIR/.backup/code-$TS.tar.gz -C $REMOTE_DIR src deploy Makefile pyproject.toml 2>/dev/null || true
@@ -229,8 +234,16 @@ say "  备份位于远端 $REMOTE_DIR/.backup/（保留策略：手动清理，�
 
 # ---- 4. 同步代码 ----------------------------------------------------------
 say "4/6 同步 -> $HOST:$REMOTE_DIR"
+site_excludes=(--exclude=deploy/site.env)
+if [[ -f "$SITE_ENV" ]]; then
+    resolved_site=$(realpath -- "$SITE_ENV")
+    if [[ $resolved_site == "$PROJ_ROOT/"* ]]; then
+        site_excludes+=("--exclude=${resolved_site#"$PROJ_ROOT/"}")
+    fi
+fi
 if command -v rsync >/dev/null 2>&1; then
     rsync -az --delete \
+        "${site_excludes[@]}" \
         --exclude '.git' --exclude '__pycache__' --exclude '*.pyc' \
         --exclude '.playwright-cli' --exclude '.pytest_cache' \
         --exclude '.venv' --exclude 'venv' --exclude 'node_modules' \
@@ -245,6 +258,7 @@ else
     warn "本机无 rsync，退化为 tar over ssh"
     ssh "$HOST" "cd $REMOTE_DIR 2>/dev/null && rm -rf src deploy tests docs Makefile pyproject.toml README.md USAGE.md .env.example || true"
     tar czf - \
+        "${site_excludes[@]}" \
         --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
         --exclude='.playwright-cli' --exclude='.pytest_cache' \
         --exclude='.venv' --exclude='venv' --exclude='node_modules' \
@@ -259,29 +273,29 @@ fi
 # 目标文件名由 APP_ID 决定（ADR-017）；缺省 m20 时与改造前逐字相同。
 say "4b/6 远端配置（APP_ID=$APP_ID）"
 if [[ -f "$SITE_ENV" ]]; then
-    mkdir -p .runtime
+    render_dir=$(mktemp -d)
+    trap 'rm -rf -- "$render_dir"' EXIT
     # 目标目录以 site 文件为准（Windows Git Bash 会改写命令行/环境变量里的 /home/...）
-    RENDER_SITE="$SITE_ENV"
-    { cat "$SITE_ENV"; printf 'DEPLOY_DIR=%s\n' "$REMOTE_DIR"; } > .runtime/site-render.env
-    RENDER_SITE=".runtime/site-render.env"
+    RENDER_SITE="$render_dir/site.env"
+    { cat "$SITE_ENV"; printf '\nDEPLOY_DIR=%s\n' "$REMOTE_DIR"; } > "$RENDER_SITE"
     "$PYTHON" deploy/render_env.py --kind detect  --site "$RENDER_SITE" --app-id "$APP_ID" \
-        --out .runtime/render-detect.env \
+        --out "$render_dir/detect.env" \
         || die "渲染 detect env 失败（检查 $SITE_ENV）"
     "$PYTHON" deploy/render_env.py --kind console --site "$RENDER_SITE" --app-id "$APP_ID" \
-        --out .runtime/render-console.env \
+        --out "$render_dir/console.env" \
         || die "渲染 console env 失败（检查 $SITE_ENV）"
     for kind in detect console; do
         rf="$REMOTE_DIR/$APP_ID-ai-$kind.env"
         if ssh -q "$HOST" "test -f $rf" 2>/dev/null; then
             if [[ "$WITH_ENV" == "1" ]]; then
                 ssh -q "$HOST" "cp -a $rf $rf.bak-\$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
-                ssh -q "$HOST" "cat > $rf && chmod 600 $rf" < ".runtime/render-$kind.env"
+                ssh -q "$HOST" "umask 077; cat > $rf && chmod 600 $rf" < "$render_dir/$kind.env"
                 say "  已按 site.env 覆盖 $kind env（旧文件已备份为 *.bak-时间戳）"
             else
                 say "  保留远端 $kind env（如需用 site.env 覆盖：--with-env）"
             fi
         else
-            ssh -q "$HOST" "cat > $rf && chmod 600 $rf" < ".runtime/render-$kind.env"
+            ssh -q "$HOST" "umask 077; cat > $rf && chmod 600 $rf" < "$render_dir/$kind.env"
             say "  首次写入 $kind env（来自 site.env）"
         fi
     done
@@ -304,19 +318,23 @@ if [[ "$NO_RESTART" != "1" ]]; then
     HELPER="/usr/local/sbin/$APP_ID-ai-console-helper"
     ok_sampler=0
     ok_console=0
-    if ssh "$HOST" "sudo -n $HELPER svc-restart" 2>/dev/null; then
-        ok_sampler=1
-    elif ssh "$HOST" "sudo -n systemctl restart $UNIT_NAME" 2>/dev/null; then
-        ok_sampler=1
+    if ssh "$HOST" "systemctl is-active --quiet $UNIT_NAME"; then
+        if ssh "$HOST" "sudo -n $HELPER svc-restart || sudo -n systemctl restart $UNIT_NAME" 2>/dev/null; then
+            ok_sampler=1
+        fi
+    else
+        ok_sampler=2
     fi
     if ssh "$HOST" "sudo -n $HELPER console-restart" 2>/dev/null; then
         ok_console=1
     fi
     if [[ "$ok_sampler" == "1" ]]; then
         say "  采样器已重启（$(ssh "$HOST" "systemctl is-active $UNIT_NAME" 2>/dev/null)）"
+    elif [[ "$ok_sampler" == "2" ]]; then
+        say "  采样器未在运行，保持关闭"
     else
         warn "  采样器未能自动重启（helper 未装或 sudo 需口令）。手动执行："
-        warn "    ssh $HOST \"printf \\\"'\\n\\\" | sudo -S systemctl restart $UNIT_NAME\""
+        warn "    ssh -t $HOST 'sudo systemctl restart $UNIT_NAME'"
     fi
     if [[ "$ok_console" == "1" ]]; then
         say "  控制台已重启"

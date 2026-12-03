@@ -160,13 +160,13 @@ if ! render_units_into "$RENDER_TMP"; then
     die "render_units.py 失败；检查 $BASE/deploy/render_units.py 与 python3"
 fi
 
-# 3) 安装（sudo 口令为半角单引号，与其它 deploy 脚本一致）
+# 3) 安装（与其它 deploy 脚本一致：交互式 sudo，按提示输口令）
 say "[3/5] 安装 unit/helper/sudoers/logrotate（需要 sudo）..."
-printf "'\n" | sudo -S install -m 644 "$RENDER_TMP/$UNIT"           "/etc/systemd/system/$UNIT"
-printf "'\n" | sudo -S install -m 644 "$RENDER_TMP/$CONSOLE_UNIT"   "/etc/systemd/system/$CONSOLE_UNIT"
-printf "'\n" | sudo -S install -m 755 "$RENDER_TMP/$HELPER_BASENAME" "$HELPER"
-printf "'\n" | sudo -S install -m 440 "$RENDER_TMP/$SUDOERS_BASENAME" "$SUDOERS"
-printf "'\n" | sudo -S visudo -c >/dev/null || die "sudoers 语法校验失败：$SUDOERS"
+sudo install -m 644 "$RENDER_TMP/$UNIT"           "/etc/systemd/system/$UNIT"
+sudo install -m 644 "$RENDER_TMP/$CONSOLE_UNIT"   "/etc/systemd/system/$CONSOLE_UNIT"
+sudo install -m 755 "$RENDER_TMP/$HELPER_BASENAME" "$HELPER"
+sudo install -m 440 "$RENDER_TMP/$SUDOERS_BASENAME" "$SUDOERS"
+sudo visudo -c >/dev/null || die "sudoers 语法校验失败：$SUDOERS"
 cat > /tmp/"$APP_ID"-ai-detect.logrotate <<EOF
 $BASE/log/*.log {
     daily
@@ -178,12 +178,12 @@ $BASE/log/*.log {
     copytruncate
 }
 EOF
-printf "'\n" | sudo -S install -m 644 /tmp/"$APP_ID"-ai-detect.logrotate "$LOGROTATE_CONF"
+sudo install -m 644 /tmp/"$APP_ID"-ai-detect.logrotate "$LOGROTATE_CONF"
 rm -f /tmp/"$APP_ID"-ai-detect.logrotate
 
 # 4) daemon-reload
 say "[4/5] daemon-reload..."
-printf "'\n" | sudo -S systemctl daemon-reload
+sudo systemctl daemon-reload
 
 # 5) 切换 / 清理
 say "[5/5] 切换与清理..."
@@ -192,13 +192,13 @@ take_over() {  # 旧 unit 让位给新 unit：先尊重 enable 状态，再 stop
     local was
     was="$(systemctl is-enabled "$old_unit" 2>/dev/null || true)"
     if [[ "$was" == "enabled" ]]; then
-        printf "'\n" | sudo -S systemctl enable "$new_name"
+        sudo systemctl enable "$new_name"
         say "  $new_name 已 enable（跟随旧 unit 的开机自启状态）"
     else
         say "  $new_name 不 enable（旧 unit 状态：${was:-disabled}）"
     fi
-    printf "'\n" | sudo -S systemctl stop "$old_name"
-    printf "'\n" | sudo -S systemctl start "$new_name"
+    sudo systemctl stop "$old_name"
+    sudo systemctl start "$new_name"
 }
 
 if [[ $SWITCH -eq 1 ]]; then
@@ -237,14 +237,14 @@ if [[ $PURGE -eq 1 ]]; then
         say "            $OLD_HELPER $OLD_SUDOERS $OLD_LOGROTATE_CONF"
         say "  sudo systemctl daemon-reload"
     else
-        printf "'\n" | sudo -S systemctl stop "$OLD_UNIT_NAME" "$OLD_CONSOLE_UNIT_NAME" || true
-        printf "'\n" | sudo -S systemctl disable "$OLD_UNIT_NAME" "$OLD_CONSOLE_UNIT_NAME" || true
+        sudo systemctl stop "$OLD_UNIT_NAME" "$OLD_CONSOLE_UNIT_NAME" || true
+        sudo systemctl disable "$OLD_UNIT_NAME" "$OLD_CONSOLE_UNIT_NAME" || true
         # 注意：$OLD_UNIT/$OLD_CONSOLE_UNIT 只是**文件名**（detect_identity 不拼前缀），
         # 删系统 unit 必须自己拼 /etc/systemd/system/（写成裸文件名会去 cwd 删）。
-        printf "'\n" | sudo -S rm -f "/etc/systemd/system/$OLD_UNIT" \
+        sudo rm -f "/etc/systemd/system/$OLD_UNIT" \
             "/etc/systemd/system/$OLD_CONSOLE_UNIT" \
             "$OLD_HELPER" "$OLD_SUDOERS" "$OLD_LOGROTATE_CONF"
-        printf "'\n" | sudo -S systemctl daemon-reload
+        sudo systemctl daemon-reload
         say "旧身份残留已清理。旧 env 文件保留在：$OLD_ENV_FILE / $OLD_CONSOLE_ENV_FILE"
     fi
 fi

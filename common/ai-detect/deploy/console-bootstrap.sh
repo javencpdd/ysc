@@ -34,12 +34,9 @@ say "工作空间：$BASE"
 
 # ---- 1. 控制台 env（不覆盖已有） -------------------------------------------
 if [[ ! -f "$CONSOLE_ENV_FILE" ]]; then
-    cp "$BASE/deploy/m20-ai-console.env.example" "$CONSOLE_ENV_FILE"
-    chmod 600 "$CONSOLE_ENV_FILE"
+    (umask 077; python3 "$BASE/deploy/render_env.py" --site "" --kind console \
+        --app-id "$APP_ID" --base-dir "$BASE" --out "$CONSOLE_ENV_FILE")
     say "已生成 $CONSOLE_ENV_FILE（权限 600，默认 0.0.0.0:5050，token 留空=内网开放）"
-    if [[ "$APP_ID" != "m20" ]]; then
-        warn "APP_ID=$APP_ID：请确认其中的 M20AIC_ENV_FILE 指向 $ENV_FILE"
-    fi
 else
     say "$CONSOLE_ENV_FILE 已存在，跳过"
 fi
@@ -68,48 +65,60 @@ fi
 
 # ---- 3. root helper + sudoers 白名单 ---------------------------------------
 say "安装 root helper 与 sudoers 白名单（需要 sudo）..."
-printf "'\n" | sudo -S install -m 755 "$HELPER_SRC" "$HELPER"
-printf "'\n" | sudo -S install -m 440 "$SUDOERS_SRC" "$SUDOERS"
-printf "'\n" | sudo -S visudo -c >/dev/null || die "sudoers 语法校验失败，已装入但请立即检查 $SUDOERS"
-say "helper=$HELPER；sudoers 白名单已装入并通过 visudo -c"
+sudo visudo -cf "$SUDOERS_SRC" >/dev/null || die "sudoers 语法校验失败，未安装"
+sudo install -m 755 "$HELPER_SRC" "$HELPER"
+sudo install -m 440 "$SUDOERS_SRC" "$SUDOERS"
+say "helper=$HELPER；已安装通过语法校验的 sudoers 白名单"
 
 # ---- 4. aiDetect 终端命令 ---------------------------------------------------
 say "安装 aiDetect 终端命令（/usr/local/bin/aiDetect + 别名 aidetect）..."
-printf "'\n" | sudo -S install -m 755 "$BASE/deploy/aiDetect" /usr/local/bin/aiDetect
-printf "'\n" | sudo -S ln -sf /usr/local/bin/aiDetect /usr/local/bin/aidetect
+sudo install -m 755 "$BASE/deploy/aiDetect" /usr/local/bin/aiDetect
+sudo ln -sf /usr/local/bin/aiDetect /usr/local/bin/aidetect
 say "已装入。试试：aiDetect status / aiDetect help"
 
 # ---- 5. systemd unit --------------------------------------------------------
 say "安装 systemd unit..."
-printf "'\n" | sudo -S install -m 644 "$UNIT_SRC" "/etc/systemd/system/$CONSOLE_UNIT"
-printf "'\n" | sudo -S systemctl daemon-reload
+sudo install -m 644 "$UNIT_SRC" "/etc/systemd/system/$CONSOLE_UNIT"
+sudo systemctl daemon-reload
 # 开机自启默认不开启（ADR-008：重启后手动启动，aiDetect up --all）。
 # 不再自动 enable，也不触碰既有状态。
 en="$(systemctl is-enabled "$CONSOLE_UNIT" 2>/dev/null || true)"
 say "unit 已安装。开机自启：${en:-disabled}（不再自动 enable；需要时：sudo systemctl enable $CONSOLE_UNIT）"
 
-# ---- 6. 冒烟自检（不启动常驻，先前台验 5 秒） -------------------------------
-say "冒烟自检：前台起 5 秒，验 /api/status 与静态页..."
-set +e
-( cd "$BASE" && set -a && . "./$CONSOLE_ENV_BASENAME" && set +a \
-    && PYTHONPATH="$BASE/src:$BASE" timeout 5 python3 -m webconsole ) &
-SMOKE_PID=$!
-sleep 2
-PORT="$(sed -n 's/^M20AIC_PORT=//p' "$CONSOLE_ENV_FILE")"
-PORT="${PORT:-5050}"
-code1="$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:$PORT/api/status" || true)"
-code2="$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:$PORT/" || true)"
-wait $SMOKE_PID 2>/dev/null || true
-set -e
-[[ "$code1" == "200" && "$code2" == "200" ]] || die "冒烟失败：api/status=$code1 index=$code2"
-say "冒烟通过（api/status=200, 首页=200）"
-
-# ---- 7. 启动常驻 ------------------------------------------------------------
+# ---- 6. 启动并检查实际服务 -----------------------------------------------
 say "启动 $CONSOLE_UNIT_NAME..."
-printf "'\n" | sudo -S systemctl start "$CONSOLE_UNIT_NAME"
-sleep 2
+sudo systemctl start "$CONSOLE_UNIT_NAME"
+PYTHONPATH="$BASE/src:$BASE" python3 - "$CONSOLE_ENV_FILE" <<'PY' || die "HTTP 自检失败，请检查 journalctl -u $CONSOLE_UNIT_NAME"
+import sys
+import time
+from urllib.request import Request, build_opener, ProxyHandler
+
+from webconsole.envfile import read_env
+
+env = read_env(sys.argv[1])
+host = env.get("M20AIC_BIND", "0.0.0.0")
+if host in ("0.0.0.0", "::", ""):
+    host = "127.0.0.1" if host != "::" else "::1"
+if ":" in host:
+    host = "[{}]".format(host)
+base_url = "http://{}:{}".format(host, int(env.get("M20AIC_PORT", "5050")))
+headers = {"X-Console-Token": env.get("M20AIC_TOKEN", "").strip()}
+opener = build_opener(ProxyHandler({}))
+for attempt in range(8):
+    try:
+        for path in ("/", "/api/status"):
+            with opener.open(Request(base_url + path, headers=headers), timeout=2) as response:
+                if response.status != 200:
+                    raise OSError("HTTP {}".format(response.status))
+    except OSError:
+        time.sleep(1)
+    else:
+        print("HTTP 自检通过：{}".format(base_url))
+        break
+else:
+    sys.exit(1)
+PY
 state="$(systemctl is-active "$CONSOLE_UNIT_NAME" || true)"
 [[ "$state" == "active" ]] || die "服务未起来（state=$state），查 journalctl -u $CONSOLE_UNIT_NAME -n 30"
 say "$CONSOLE_UNIT_NAME 已启动（$(systemctl show "$CONSOLE_UNIT_NAME" --property=MainPID --no-pager)）"
-say "访问    ：http://127.0.0.1:$PORT （按 M20AIC_BIND 监听；内网可达即可访问）"
 say "看日志  ：journalctl -u $CONSOLE_UNIT_NAME -f"

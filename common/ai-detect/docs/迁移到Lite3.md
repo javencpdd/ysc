@@ -305,12 +305,12 @@ $ grep -n 192.168.1.0/24 /etc/iptables/rules.v4
 
 ```bash
 # 103 上执行（改完对 M20 无任何影响）
-printf "\047\n" | sudo -S mkdir -p /var/log/journal
-printf "\047\n" | sudo -S systemd-tmpfiles --create --prefix /var/log/journal
-printf "\047\n" | sudo -S systemctl restart systemd-journald
+sudo mkdir -p /var/log/journal
+sudo systemd-tmpfiles --create --prefix /var/log/journal
+sudo systemctl restart systemd-journald
 # 顺手限住体积，别让它无限涨
-printf "\047\n" | sudo -S sed -i 's/^#\?SystemMaxUse=.*/SystemMaxUse=200M/' /etc/systemd/journald.conf
-printf "\047\n" | sudo -S systemctl restart systemd-journald
+sudo sed -i 's/^#\?SystemMaxUse=.*/SystemMaxUse=200M/' /etc/systemd/journald.conf
+sudo systemctl restart systemd-journald
 journalctl --disk-usage          # 确认生效
 ```
 

@@ -180,9 +180,9 @@ if [[ ! -f "$UNIT_PATH" ]] || [[ "$UNIT_WD" != "$BASE" ]]; then
         UNIT_TMP="$(mktemp -d)"
         trap 'rm -rf "$UNIT_TMP"' EXIT
         if render_units_into "$UNIT_TMP"; then
-            printf "'\n" | sudo -S install -m 644 "$UNIT_TMP/$UNIT" "$UNIT_PATH"
-            printf "'\n" | sudo -S install -m 644 "$UNIT_TMP/$CONSOLE_UNIT" "$CONSOLE_UNIT_PATH"
-            printf "'\n" | sudo -S systemctl daemon-reload
+            sudo install -m 644 "$UNIT_TMP/$UNIT" "$UNIT_PATH"
+            sudo install -m 644 "$UNIT_TMP/$CONSOLE_UNIT" "$CONSOLE_UNIT_PATH"
+            sudo systemctl daemon-reload
             say "  已按 APP_ID=$APP_ID 重装 unit（不改变开机自启状态）"
         else
             warn "  render_units.py 失败，保留现有 unit（APP_ID=m20 的既有部署不受影响）"
@@ -219,12 +219,12 @@ else
     elif sudo -n systemctl restart "$UNIT_NAME" 2>/dev/null; then
         say "  采样器：$(systemctl is-active "$UNIT_NAME" || true)"
     else
-        warn "  采样器未重启（helper 未装或需口令）：printf \"'\\n\" | sudo -S systemctl restart $UNIT_NAME"
+        warn "  采样器未重启（helper 未装或需口令）：sudo systemctl restart $UNIT_NAME"
     fi
     if sudo -n "$HELPER" console-restart 2>/dev/null; then
         say "  控制台：$(systemctl is-active "$CONSOLE_UNIT_NAME" || true)"
     else
-        warn "  控制台未重启：printf \"'\\n\" | sudo -S systemctl restart $CONSOLE_UNIT_NAME"
+        warn "  控制台未重启：sudo systemctl restart $CONSOLE_UNIT_NAME"
     fi
 fi
 

@@ -120,14 +120,29 @@ detect_identity() {
     # 运行账户：显式 M20AI_RUN_USER > 当前登录用户。
     # 老 GOS 部署当前用户就是 user ⇒ 与 unit 里写死的 User=user 一致；
     # 换到 ysc 等账户的机器（Lite3）时不用再手改 unit。
-    RUN_USER="${M20AI_RUN_USER:-$(id -un 2>/dev/null || echo user)}"
-    RUN_GROUP="${M20AI_RUN_GROUP:-$RUN_USER}"
+    RUN_USER="${M20AI_RUN_USER:-${SUDO_USER:-$(id -un 2>/dev/null || echo user)}}"
+    RUN_GROUP="${M20AI_RUN_GROUP:-$(id -gn "$RUN_USER" 2>/dev/null || printf '%s' "$RUN_USER")}"
 
     export APP_ID BASE UNIT CONSOLE_UNIT UNIT_NAME CONSOLE_UNIT_NAME
     export ENV_BASENAME CONSOLE_ENV_BASENAME ENV_FILE CONSOLE_ENV_FILE
     export HELPER SUDOERS SUDOERS_NAME LOGROTATE_CONF RUN_USER RUN_GROUP
     export HELPER_BASENAME SUDOERS_BASENAME
 }
+
+run_ai_doctor() (
+    local base=$1 env_file=$2
+    cd -- "$base" || return 1
+    PYTHONPATH="$base/src:$base" python3 - "$env_file" <<'PY'
+import os
+import sys
+
+from m20_ai_detect.cli import main
+from webconsole.envfile import read_env
+
+os.environ.update(read_env(sys.argv[1]))
+raise SystemExit(main(["doctor"]))
+PY
+)
 
 # render_units_into <out_dir> [deploy_dir]：在现场用 deploy/render_units.py 渲染 unit。
 # 渲染失败（老主机缺 src/、python 版本不符等）时返回 1，由调用方决定是否
