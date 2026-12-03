@@ -1,6 +1,7 @@
 # yolo8 安装到新 Lite3 主机（MIGRATION）
 
-> **统一格式**：三个组件同结构（0~7 为安装主线，8+ 为组件专属附录）。
+> **统一格式**：三个组件同序（速览 / 前提 / 指定目录 / 体检 / 安装 / 验收 / 回滚 / 关系），
+> 本文件 0~7 为主线、8+ 为专属附录；monitor 的目录只是脚本参数，该节已并入其安装章（共 0~6）。
 > 另两份：[`../lite3_robot_monitor/MIGRATION.md`](../lite3_robot_monitor/MIGRATION.md)、
 > [`../../common/ai-detect/MIGRATION.md`](../../common/ai-detect/MIGRATION.md)。
 >

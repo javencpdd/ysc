@@ -1,7 +1,9 @@
 # ai-detect 安装到新 Lite3 主机
 
-> 统一格式：与 [`../../lite3/yolo8/MIGRATION.md`](../../lite3/yolo8/MIGRATION.md)、
-> [`../../lite3/lite3_robot_monitor/MIGRATION.md`](../../lite3/lite3_robot_monitor/MIGRATION.md) 同结构（0~7 节）。
+> 统一格式：与 yolo8、monitor 同序（速览 / 前提 / 指定目录 / 体检 / 安装 / 验收 / 回滚 / 关系）；
+> monitor 因目录只是脚本参数，其「指定目录」节并入安装章。另两份：
+> [`../../lite3/yolo8/MIGRATION.md`](../../lite3/yolo8/MIGRATION.md)｜
+> [`../../lite3/lite3_robot_monitor/MIGRATION.md`](../../lite3/lite3_robot_monitor/MIGRATION.md)。
 > 本文件讲"怎么装到指定目录"；逐条实测与权衡见 [`docs/迁移到Lite3.md`](docs/迁移到Lite3.md)。
 
 ## 0. 一页速览
