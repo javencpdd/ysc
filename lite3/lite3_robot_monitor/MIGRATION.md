@@ -48,7 +48,7 @@ ffprobe -v error -rtsp_transport tcp -i rtsp://192.168.1.120:8554/test \
 ```bash
 node -v                                        # 构建 frontend/dist 需要
 ssh -o BatchMode=yes ysc@192.168.1.103 "hostname"   # 免密可达
-ls deploy/pack.sh                              # 打包脚本在（产出 deploy/*.tar.gz）
+ls deploy/pack.sh                              # 打包脚本在（产出 ./lite3-monitor-deploy.tar.gz）
 ```
 
 > 体检范围按"谁执行"划分：**Python / 磁盘 / 端口 / 相机流在 103**，
