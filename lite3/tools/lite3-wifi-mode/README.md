@@ -124,6 +124,36 @@ nmcli con up Tenda_FCFA20_5G   # 唤醒 wlan0 —— 直接摧毁 field 模式
 
 脚本位置：`/usr/local/sbin/wifi_mode.sh`（本地源：`lite3/tools/lite3-wifi-mode/wifi_mode.sh`）
 
+### 交互菜单
+
+```bash
+sudo /usr/local/sbin/wifi_mode.sh
+```
+
+菜单启动时显示当前模式、热点与上联状态、看门狗状态和上次联网测试结果。
+
+- **1 单热点**：切到 `field`，适合户外仅通过机器人热点操作。已运行的 v2 看门狗在这个模式下只检查热点。
+- **2 热点 + Wi-Fi**：扫描周边网络，按信号从强到弱显示 ID、信道和加密方式。输入 ID 后选择密码，输入过程不回显。已有配置可留空复用。可新建开放网络以及 WPA/WPA2-PSK、WPA3-SAE 配置。需要企业认证的网络可复用已配置的连接。
+- **3 测试当前 Wi-Fi**：通过 `wlan0` 执行 `ping -4 baidu.com`，显示丢包和延迟。公网测试失败时保留已经关联的 Wi-Fi，便于继续检查 DNS 或网络。
+
+单热点模式的扫描需要短暂停 AP。扫描任务由 systemd 独立执行，扫完会恢复热点。如果 SSH 断开，重新连接后打开菜单并选 **2**，会显示最近五分钟的扫描列表。输入 `r` 可重新扫描，输入 `0` 可返回。
+
+选好网络后的切换也由 systemd 独立完成。切换成功后热点对齐上游频段和信道，菜单启动已有的 `wifi-watchdog.timer`，看门狗会按记住的配置 UUID 重连。关联或重开热点失败时，脚本会尝试恢复 `field`。重新登录后可在菜单查看测试结果，或用 `sudo journalctl -u lite3-wifi-connect -n 30` 查看操作日志。
+
+更新主机时一并安装 `wifi_mode.sh` 和 `wifi_watchdog_v2.sh`，后者的安装路径为 `/usr/local/sbin/wifi_watchdog.sh`。这两份脚本共用同一个操作锁，因此扫描或切换期间看门狗会让出网卡。
+
+目标机缺少看门狗单元时，从当前目录安装配套文件：
+
+```bash
+sudo install -m 0644 wifi-watchdog.service wifi-watchdog.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now wifi-watchdog.timer
+```
+
+无线故障发生后可运行 `sudo bash wifi_diag_collect.sh` 采集诊断信息。报告默认写入 `/var/tmp/lite3-wifi-diag`，可通过 `OUT_DIR` 修改。报告包含系统日志，归档前请核对内容。
+
+### 命令行用法
+
 ```bash
 # 看状态
 wifi_mode.sh status

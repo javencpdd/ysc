@@ -29,6 +29,7 @@ lite3/
 ├── tools/                     # 与 Lite3 主机配套的工具
 │   ├── lite3-robot-ssh/       # 103 / 120 热点预检、SSH 连接与只读巡检
 │   ├── lite3-wifi-mode/       # 120 热点双模（field/online）与看门狗 v2
+│   ├── lite3-rtmp-forward/    # 120 RTSP 到 RTMP 转发及连接巡检
 │   ├── lite3-service-clean/   # 103 自研服务卸载（yolo8/monitor/ai-detect）
 │   └── add-lite3-route.bat    # PC 侧到 192.168.1.0/24 的持久化路由（需管理员）
 └── README.md                  # 本文件

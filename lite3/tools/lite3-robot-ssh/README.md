@@ -16,12 +16,12 @@
 本机需要 Linux、`bash`、`nmcli`、`iw`、`socat`、`ssh` 和 `timeout`。连接目标前，先让本机连接该主机配置的热点。当前配置为：
 
 ```text
-# 名称|必需热点 SSID|SSH 别名|目标 IPv4|登录用户
-103|YSC-JYML-aw3bal-5G|ysc-f20-103|192.168.1.103|ysc
-120|YSC-JYML-aw3bal-5G|ysc-f20-120|192.168.1.120|ysc
+# 名称|必需热点 SSID|SSH 候选别名（用逗号分隔）|目标 IPv4|登录用户
+103|YSC-JYML-aw3bal-5G|ysc-f20-103,lite3-f20-1-103|192.168.1.103|ysc
+120|YSC-JYML-aw3bal-5G|ysc-f20-120,lite3-f20-1-120|192.168.1.120|ysc
 ```
 
-需要其他主机时，在 `config/hosts.conf` 中按行添加或修改。字段用 `|` 分隔；名称、SSH 别名和用户仅用字母、数字、下划线、点、连字符，SSID 不可包含 `|`。可用 `LITE3_SSH_CONFIG=/absolute/path/hosts.conf` 指定另一份配置，便于不同项目共用脚本。脚本将核对 `ssh -G <别名>` 的地址与用户，端口使用 SSH 配置解析值。
+需要其他主机时，在 `config/hosts.conf` 中按行添加或修改。字段用 `|` 分隔，SSH 候选别名用逗号分隔且不加空格。单别名配置也可直接使用。可用 `LITE3_SSH_CONFIG=/absolute/path/hosts.conf` 指定另一份配置。脚本按配置顺序选用第一个 `ssh -G <别名>` 的地址、用户和端口均符合要求的别名。
 
 本机 `~/.ssh/config` 也必须有匹配的别名，例如：
 
@@ -38,23 +38,27 @@ Host ysc-f20-120
 从仓库根目录执行：
 
 ```bash
-script/lite3-robot-ssh/scripts/lite3-ssh --check
-script/lite3-robot-ssh/scripts/lite3-ssh --check 120
-script/lite3-robot-ssh/scripts/lite3-ssh 120
-script/lite3-robot-ssh/scripts/lite3-ssh 120 'hostname; id -un; uname -r'
+bash lite3/tools/lite3-robot-ssh/scripts/lite3-ssh --check
+bash lite3/tools/lite3-robot-ssh/scripts/lite3-ssh --check 120
+bash lite3/tools/lite3-robot-ssh/scripts/lite3-ssh 120
+bash lite3/tools/lite3-robot-ssh/scripts/lite3-ssh 120 'hostname; id -un; uname -r'
 ```
 
-`--check` 不带名称时检查配置中的所有主机；它只验证实际 SSID、别名和 SSH 端口，不验证登录凭据。连接命令可以进入交互 shell，也可以在主机名后传远端命令。2026-09-25 实测：103 的 hostname 为 `lite`、内核 `5.10.120-tegra`；120 的 hostname 为 `ysc`、内核 `5.10.198`。这些只是当时观测值，操作前请重新确认。
+`--check` 不带名称时检查配置中的所有主机，会逐个报告结果。它检查实际 SSID、别名和 SSH 端口。连接命令可以进入交互 shell，也可以在主机名后传远端命令。2026-09-25 实测，103 的 hostname 为 `lite`、内核为 `5.10.120-tegra`，120 的 hostname 为 `ysc`、内核为 `5.10.198`。操作前以实时结果为准。
+
+Windows 上可使用原生 OpenSSH，按 [连接路径核对](references/hosts-ops.md#连接路径核对) 检查实际网卡和路由。WSL/Git Bash 只有在能读取实际无线网卡并具备脚本依赖时，才能运行上述 Linux 热点预检。
 
 ## 在 Codex 中启用
 
-该目录保存在仓库 `script/` 下。若要让新 Codex 会话自动发现它，可在本机运行：
+Skill 源码在仓库的 `lite3/tools/lite3-robot-ssh/`。在仓库根目录运行以下命令，可将它链接到 Linux 的 Codex 技能目录。
 
 ```bash
-ln -s /home/jack/云深处/lite3/script/lite3-robot-ssh /home/jack/.codex/skills/lite3-robot-ssh
+skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills_dir"
+ln -s "$(pwd -P)/lite3/tools/lite3-robot-ssh" "$skills_dir/lite3-robot-ssh"
 ```
 
-重启 Codex 会话后，可要求“使用 `lite3-robot-ssh` 检查 120 主机”。也可不安装 skill，直接调用脚本。使用 MCP 工具时，仍须先验证实际热点和连接路径；MCP 的普通 SSH 别名连接不一定选中热点网卡。
+Windows 可把整个 `lite3-robot-ssh` 目录复制到 `%USERPROFILE%\.codex\skills`，如果设置了 `CODEX_HOME`，使用其下的 `skills` 目录。已有指向旧位置的符号链接时，更新其目标到新位置。新开 Codex 会话后可请求“使用 `$lite3-robot-ssh` 检查 120 主机”。直接调用脚本无需安装 Skill。
 
 ## 常见问题
 

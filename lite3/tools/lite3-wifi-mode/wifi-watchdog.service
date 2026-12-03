@@ -1,0 +1,7 @@
+[Unit]
+Description=Lite3 Wi-Fi watchdog and incident capture
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wifi_watchdog.sh

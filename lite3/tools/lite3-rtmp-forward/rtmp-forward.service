@@ -1,0 +1,22 @@
+[Unit]
+Description=Lite3 local RTSP to RTMP relay
+After=network-online.target rtsp_stream.service
+Wants=network-online.target
+ConditionPathExists=/etc/lite3/rtmp-forward.env
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ysc
+EnvironmentFile=/etc/lite3/rtmp-forward.env
+ExecStart=/usr/local/libexec/lite3-rtmp-forward/rtmp_forward.sh
+Restart=always
+RestartSec=30s
+RestartPreventExitStatus=2
+KillSignal=SIGINT
+TimeoutStopSec=25s
+OOMScoreAdjust=-300
+SyslogIdentifier=rtmp-forward
+
+[Install]
+WantedBy=multi-user.target

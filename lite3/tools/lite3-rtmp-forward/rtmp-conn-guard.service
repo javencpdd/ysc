@@ -1,0 +1,10 @@
+[Unit]
+Description=Lite3 RTMP relay connection guard
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/lite3/rtmp-forward.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/lite3/rtmp-forward.env
+ExecStart=/usr/local/libexec/lite3-rtmp-forward/rtmp-conn-guard.sh rtmp-forward.service

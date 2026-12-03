@@ -45,10 +45,20 @@ STA_IF=wlan0
 AP_CON=myap50G
 STA_CON=Tenda_FCFA20_5G
 STATE_FILE=/var/lib/lite3-wifi/mode
+UPLINK_FILE=/var/lib/lite3-wifi/uplink-uuid
+LOCK_FILE=/run/lock/lite3-wifi.lock
 WM=/usr/local/sbin/wifi_mode.sh
 DRV_MOD=8822ce
 
+exec 9>>"$LOCK_FILE" || exit 1
+flock -n 9 || exit 0
 MODE=$(cat "$STATE_FILE" 2>/dev/null || echo unknown)
+UPLINK_UUID=$(cat "$UPLINK_FILE" 2>/dev/null)
+RECOVERY=(online "$STA_CON")
+if [[ $UPLINK_UUID =~ ^[[:xdigit:]-]{36}$ ]] &&
+   nmcli -g connection.uuid con show uuid "$UPLINK_UUID" >/dev/null 2>&1; then
+    RECOVERY=(_online-uuid "$UPLINK_UUID")
+fi
 
 # ---------- 日志体积保护（定义在前，健康分支提前退出时也要跑）----------
 rotate_logs() {
@@ -149,15 +159,21 @@ if [ -x "$WM" ]; then
         field)  echo "$TS HEAL_L2 重建野外模式" >> "$TARGET"
                 "$WM" field  >>"$TARGET" 2>&1 ;;
         online) echo "$TS HEAL_L2/L3 重建联网模式" >> "$TARGET"
-                "$WM" online "$STA_CON" >>"$TARGET" 2>&1 ;;
+                "$WM" "${RECOVERY[@]}" >>"$TARGET" 2>&1 ;;
         *)      echo "$TS HEAL 未知模式，按 online 保守重建" >> "$TARGET"
-                "$WM" online "$STA_CON" >>"$TARGET" 2>&1 ;;
+                "$WM" "${RECOVERY[@]}" >>"$TARGET" 2>&1 ;;
     esac
 else
     # 兜底：wifi_mode.sh 不存在时退回 v1 的简单拉起
     echo "$TS HEAL_FALLBACK nmcli con up" >> "$TARGET"
     nmcli con up "$AP_CON"  >/dev/null 2>&1
-    [ "$MODE" = "online" ] && nmcli con up "$STA_CON" >/dev/null 2>&1
+    if [ "$MODE" = "online" ]; then
+        if [[ ${RECOVERY[0]} == _online-uuid ]]; then
+            nmcli con up uuid "$UPLINK_UUID" >/dev/null 2>&1
+        else
+            nmcli con up "$STA_CON" >/dev/null 2>&1
+        fi
+    fi
     sleep 10
 fi
 

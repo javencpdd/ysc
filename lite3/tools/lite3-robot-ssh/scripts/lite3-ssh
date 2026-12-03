@@ -16,18 +16,25 @@ die() {
     exit 2
 }
 
+if [[ ${1:-} == -h || ${1:-} == --help ]]; then
+    usage
+    exit 0
+fi
+(($# > 0)) || { usage >&2; exit 2; }
+
 [[ -r "$robot_config" ]] || die "配置文件不可读：$robot_config"
 declare -A robot_ssids=() robot_aliases=() robot_ips=() robot_users=()
 robot_names=()
 robot_line_no=0
 while IFS= read -r robot_line || [[ -n "$robot_line" ]]; do
     ((robot_line_no+=1))
+    robot_line=${robot_line%$'\r'}
     [[ "$robot_line" =~ ^[[:space:]]*(#|$) ]] && continue
     robot_delimiters="${robot_line//[^|]/}"
     [[ ${#robot_delimiters} -eq 4 ]] || die "$robot_config:$robot_line_no：需要 5 个以 | 分隔的字段"
     IFS='|' read -r robot_name robot_ssid robot_alias robot_ip robot_user <<< "$robot_line"
     [[ "$robot_name" =~ ^[a-zA-Z0-9_.-]+$ &&
-       "$robot_alias" =~ ^[a-zA-Z0-9_.-]+$ &&
+       "$robot_alias" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*(,[a-zA-Z0-9_][a-zA-Z0-9_.-]*)*$ &&
        "$robot_user" =~ ^[a-zA-Z0-9_.-]+$ &&
        -n "$robot_ssid" ]] || die "$robot_config:$robot_line_no：名称、SSID、别名或用户无效"
     [[ "$robot_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] ||
@@ -54,7 +61,7 @@ hotspot_interface() {
     while IFS= read -r iface; do
         [[ "$iface" =~ ^[a-zA-Z0-9_.-]+$ ]] || continue
         current_ssid="$(iw dev "$iface" link 2>/dev/null |
-            sed -n 's/^[[:space:]]*SSID: //p' | head -n 1)"
+            sed -n 's/^[[:space:]]*SSID: //p')" || continue
         if [[ "$current_ssid" == "$wanted_ssid" ]]; then
             printf '%s\n' "$iface"
             return 0
@@ -64,21 +71,33 @@ hotspot_interface() {
 }
 
 prepare_host() {
-    local name="$1" ssh_config
-    [[ -v robot_ssids[$name] ]] || die "配置中没有主机：$name"
-    robot_iface="$(hotspot_interface "${robot_ssids[$name]}")" ||
-        die "$name：未连接要求的热点 ${robot_ssids[$name]}；已停止连接"
-    robot_alias="${robot_aliases[$name]}"
-    ssh_config="$(ssh -G "$robot_alias")" || die "$name：SSH 别名不可解析"
-    robot_host="$(awk 'tolower($1) == "hostname" {print $2; exit}' <<< "$ssh_config")"
-    robot_user="$(awk 'tolower($1) == "user" {print $2; exit}' <<< "$ssh_config")"
-    robot_port="$(awk 'tolower($1) == "port" {print $2; exit}' <<< "$ssh_config")"
-    [[ "$robot_host" == "${robot_ips[$name]}" && "$robot_user" == "${robot_users[$name]}" ]] ||
-        die "$name：SSH 别名 $robot_alias 与配置中的 ${robot_users[$name]}@${robot_ips[$name]} 不一致"
-    [[ "$robot_port" =~ ^[0-9]{1,5}$ ]] && ((robot_port >= 1 && robot_port <= 65535)) ||
-        die "$name：SSH 端口无效：$robot_port"
-    printf '已确认热点：%s（%s）；目标：%s@%s:%s\n' \
-        "${robot_ssids[$name]}" "$robot_iface" "$robot_user" "$robot_host" "$robot_port" >&2
+    local name="$1" ssh_config candidate
+    local -a aliases
+    if [[ ! $name =~ ^[a-zA-Z0-9_.-]+$ || ! -v robot_ssids[$name] ]]; then
+        printf '配置中没有主机：%s\n' "$name" >&2
+        return 1
+    fi
+    if ! robot_iface="$(hotspot_interface "${robot_ssids[$name]}")"; then
+        printf '%s：未连接要求的热点 %s。\n' "$name" "${robot_ssids[$name]}" >&2
+        return 1
+    fi
+
+    IFS=',' read -r -a aliases <<< "${robot_aliases[$name]}"
+    for candidate in "${aliases[@]}"; do
+        ssh_config="$(ssh -G -- "$candidate" 2>/dev/null)" || continue
+        robot_host="$(awk '$1 == "hostname" {print $2; exit}' <<< "$ssh_config")"
+        robot_user="$(awk '$1 == "user" {print $2; exit}' <<< "$ssh_config")"
+        robot_port="$(awk '$1 == "port" {print $2; exit}' <<< "$ssh_config")"
+        [[ $robot_host == "${robot_ips[$name]}" && $robot_user == "${robot_users[$name]}" ]] || continue
+        [[ $robot_port =~ ^[1-9][0-9]{0,4}$ ]] && ((robot_port <= 65535)) || continue
+        robot_alias="$candidate"
+        printf '已确认热点：%s（%s）；目标：%s@%s:%s（%s）\n' \
+            "${robot_ssids[$name]}" "$robot_iface" "$robot_user" "$robot_host" "$robot_port" "$robot_alias" >&2
+        return 0
+    done
+    printf '%s：SSH 别名 %s 未解析到 %s@%s 的有效端口。\n' \
+        "$name" "${robot_aliases[$name]}" "${robot_users[$name]}" "${robot_ips[$name]}" >&2
+    return 1
 }
 
 if [[ "${1:-}" == '--check' ]]; then
@@ -88,7 +107,10 @@ if [[ "${1:-}" == '--check' ]]; then
     fi
     robot_failed=0
     for robot_name in "$@"; do
-        prepare_host "$robot_name"
+        if ! prepare_host "$robot_name"; then
+            robot_failed=1
+            continue
+        fi
         if timeout 7 socat -u /dev/null \
             "TCP4:$robot_host:$robot_port,interface=$robot_iface,connect-timeout=4" \
             >/dev/null 2>&1; then
@@ -101,11 +123,11 @@ if [[ "${1:-}" == '--check' ]]; then
     exit "$robot_failed"
 fi
 
-(($# > 0)) || { usage >&2; exit 2; }
 robot_name="$1"
 shift
-prepare_host "$robot_name"
+prepare_host "$robot_name" || exit 2
 # 只绑定此连接到热点网卡，不修改本机全局路由。
-robot_proxy="socat - TCP4:%h:%p,interface=$robot_iface,connect-timeout=8"
-exec ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
-    -o "ProxyCommand=$robot_proxy" "$robot_alias" "$@"
+robot_proxy="socat - TCP4:$robot_host:$robot_port,interface=$robot_iface,connect-timeout=8"
+exec ssh -S none -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ProxyUseFdpass=no \
+    -o "HostName=$robot_host" -o "User=$robot_user" -o "Port=$robot_port" \
+    -o "ProxyCommand=$robot_proxy" -- "$robot_alias" "$@"

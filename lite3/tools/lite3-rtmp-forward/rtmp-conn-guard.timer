@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Lite3 RTMP relay guard periodically
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

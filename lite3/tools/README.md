@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [lite3-robot-ssh](lite3-robot-ssh/README.md) | 操作电脑 | Codex Skill 与 Linux SSH 工具。核对热点、SSH 别名、目标地址和端口，提供 103、120 的只读巡检示例。Windows 连接路径另有说明。 |
 | [lite3-wifi-mode](lite3-wifi-mode/README.md) | Lite3 运动控制主机（现有机器为 120） | 在单热点和热点加外部 Wi-Fi 之间切换。交互菜单支持扫描、按编号选网、输入密码和测试外网，并配有模式感知的看门狗。 |
-| [lite3-rtmp-conn-guard](lite3-rtmp-conn-guard/README.md) | Lite3 运动控制主机（现有机器为 120） | 检查指定 RTMP 上游，持续异常时恢复转发。包含脚本、systemd service 和 timer。 |
+| [lite3-rtmp-forward](lite3-rtmp-forward/README.md) | Lite3 运动控制主机（现有机器为 120） | 将本机 RTSP 转发到外部 RTMP。包含转发脚本、看门狗、systemd 单元和目标机配置模板。 |
 | [add-lite3-route.bat](add-lite3-route.bat) | Windows 操作电脑 | 以管理员身份为电脑添加到 Lite3 内部网段的永久路由。先探测机器人热点网关，再探测外部 Wi-Fi 上该机器的地址。 |
 | [lite3-service-clean](lite3-service-clean/README.md) | Lite3 感知主机（现有机器为 103） | 盘点、归档和卸载自研的 YOLO、Monitor、AI 服务。默认只预览操作，适合重装前确认清理范围。 |
 
