@@ -56,33 +56,16 @@ ls deploy/pack.sh                              # 打包脚本在（产出 deploy
 
 ## 3. 安装
 
-### 3.1 目录就是安装脚本的第 1 个参数
-
-| 参数 | 作用 |
-|---|---|
-| `$1` 目标目录 | 安装根目录，**绝对路径、无空格**；不存在会自动创建 |
-| `$2` 或 `LITE3_TAG` | 实例后缀，决定 unit 名与端口（`1`→`lite3-monitor`/8000/43900，`2`→`lite3-monitor2`/8002/43902） |
+### 3.1 笔记本：构建前端并上传
 
 ```bash
-sudo bash deploy/install.sh                              # 默认 /home/test/monitor
-sudo bash deploy/install.sh /home/djw/monitor            # 指定目录
-sudo bash deploy/install.sh /home/djw/monitor2 2         # 指定目录 + 第二套实例
-# 等价：LITE3_TAG=2 sudo -E bash deploy/install.sh /home/djw/monitor2
-```
-
-`install.sh` 内部依次：校验旧 unit 的 `WorkingDirectory` 是否属于本次目录（不属于**直接中止**，防串装）→
-建 venv → `pip` 装依赖（可用镜像）→ 渲染 unit 的 `__USER__` / `__DIR__` / `__VENV_PY__` →
-`chown -R $RUN_USER` → `daemon-reload` → `enable --now`。
-
-### 3.2 先构建前端，再上传
-
-```bash
-# 笔记本侧（Jetson 上构建很慢）
 cd lite3_robot_monitor && bash deploy/pack.sh          # 产物 deploy/*.tar.gz，几十 KB（已剔 node_modules）
 scp deploy/lite3_robot_monitor-*.tar.gz ysc@192.168.1.103:/tmp/
 ```
 
-### 3.3 目标机：解包并安装
+> Jetson 上 `npm build` 很慢，前端必须在笔记本构建；`frontend/dist` 缺失会导致页面空白。
+
+### 3.2 目标机：解包并安装（目录就是第 1 个参数）
 
 ```bash
 sudo mkdir -p /home/djw/monitor
@@ -90,10 +73,24 @@ sudo tar xzf /tmp/lite3_robot_monitor-*.tar.gz -C /home/djw/monitor
 cd /home/djw/monitor && sudo bash deploy/install.sh /home/djw/monitor
 ```
 
-> 直接 `git`/`rsync` 整目录过去也行，但 **`frontend/dist` 必须已构建**，否则页面空白；
-> 且**别重跑 `install.sh` 做代码更新**（会重建 venv），更新走 §5。
+| 参数 | 作用 |
+|---|---|
+| `$1` 目标目录 | 安装根目录，**绝对路径、无空格**；不存在会自动创建。**必须与解包目录一致** |
+| `$2` 或 `LITE3_TAG` | 实例后缀，决定 unit 名与端口：`1`→`lite3-monitor`/8000/43900，`2`→`lite3-monitor2`/8002/43902 |
 
-### 3.4 PS：控制方向开关（跟车有关，装完先确认）
+同机跑第二套（两套互不覆盖）：
+
+```bash
+cd /home/djw/monitor2 && sudo bash deploy/install.sh /home/djw/monitor2 2
+```
+
+`install.sh` 内部依次：校验旧 unit 的 `WorkingDirectory` 是否属于本次目录（不属于**直接中止**，防串装）→
+建 venv → `pip` 装依赖（可用镜像）→ 渲染 unit 的 `__USER__` / `__DIR__` / `__VENV_PY__` →
+`chown -R $RUN_USER` → `daemon-reload` → `enable --now`。
+
+> 也支持 `git`/`rsync` 整目录过去（同样要 `frontend/dist` 已构建），然后执行上面那条 `install.sh`。
+
+### 3.3 PS：控制方向开关（跟车有关，装完先确认）
 
 `INVERT_VEL_X/Y/YAW` 决定"发正值往哪边走"，按固件方向可能相反。改这一处即可：
 
