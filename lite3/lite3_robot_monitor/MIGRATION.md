@@ -59,19 +59,24 @@ ls deploy/pack.sh                              # 打包脚本在（产出 deploy
 ### 3.1 笔记本：构建前端并上传
 
 ```bash
-cd lite3_robot_monitor && bash deploy/pack.sh          # 产物 deploy/*.tar.gz，几十 KB（已剔 node_modules）
-scp deploy/lite3_robot_monitor-*.tar.gz ysc@192.168.1.103:/tmp/
+cd frontend && npm install && npm run build && cd ..    # 必须先构建，否则页面空白
+bash deploy/pack.sh                                     # 产物 ./lite3-monitor-deploy.tar.gz，约 150 KB
+scp lite3-monitor-deploy.tar.gz ysc@192.168.1.103:/tmp/
 ```
 
-> Jetson 上 `npm build` 很慢，前端必须在笔记本构建；`frontend/dist` 缺失会导致页面空白。
+> 产物落在**当前目录**（不是 `deploy/`），文件名可用 `bash deploy/pack.sh <路径>` 改。
+> Jetson 上 `npm build` 很慢，前端必须在笔记本构建。
 
 ### 3.2 目标机：解包并安装（目录就是第 1 个参数）
 
 ```bash
 sudo mkdir -p /home/djw/monitor
-sudo tar xzf /tmp/lite3_robot_monitor-*.tar.gz -C /home/djw/monitor
+sudo tar xzf /tmp/lite3-monitor-deploy.tar.gz -C /home/djw/monitor   # 包内无顶层目录
 cd /home/djw/monitor && sudo bash deploy/install.sh /home/djw/monitor
 ```
+
+包内结构是 `./backend ./config ./deploy ./docs ./note ./tools` + 三份 md，
+**解到哪，哪就是安装目录**——所以 `-C` 的目录必须与 `install.sh` 的第 1 个参数相同。
 
 | 参数 | 作用 |
 |---|---|
