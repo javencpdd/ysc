@@ -97,8 +97,8 @@ if render_units_into "$UNIT_TMP"; then
 else
     warn "render_units.py 失败，退回 deploy/ 下提交的缺省 unit（仅适用于 APP_ID=m20）"
     [[ "$APP_ID" == "m20" ]] || die "无法为 $APP_ID 渲染 unit"
-    cp "$BASE/deploy/m20-ai-detect.service" "$UNIT_TMP/$UNIT"
-    cp "$BASE/deploy/m20-ai-console.service" "$UNIT_TMP/$CONSOLE_UNIT"
+    cp "$BASE/deploy/ai-detect.service" "$UNIT_TMP/$UNIT"
+    cp "$BASE/deploy/ai-console.service" "$UNIT_TMP/$CONSOLE_UNIT"
 fi
 sudo install -m 644 "$UNIT_TMP/$UNIT" "/etc/systemd/system/$UNIT"
 sudo systemctl daemon-reload

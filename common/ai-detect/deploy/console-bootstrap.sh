@@ -58,9 +58,9 @@ else
     # 成品只对应缺省身份 m20，非 m20 身份到这里必须停，否则名字对不上。
     warn "render_units.py 失败，退回 deploy/ 下提交的缺省成品（仅适用于 APP_ID=m20）"
     [[ "$APP_ID" == "m20" ]] || die "APP_ID=$APP_ID 但无法现场渲染，请检查 $BASE/deploy/render_units.py 与 python3"
-    HELPER_SRC="$BASE/deploy/m20-ai-console-helper"
-    SUDOERS_SRC="$BASE/deploy/m20-ai-console.sudoers"
-    UNIT_SRC="$BASE/deploy/m20-ai-console.service"
+    HELPER_SRC="$BASE/deploy/ai-console-helper"
+    SUDOERS_SRC="$BASE/deploy/ai-console.sudoers"
+    UNIT_SRC="$BASE/deploy/ai-console.service"
 fi
 
 # ---- 3. root helper + sudoers 白名单 ---------------------------------------

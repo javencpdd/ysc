@@ -9,6 +9,7 @@
 #   bash deploy/preflight.sh --base ~/m20-ai-detect   # 检查候选目录（首次部署前推荐）
 #   bash deploy/preflight.sh --skip-network           # 跳过相机/AI 连通性（离线现场）
 #   bash deploy/preflight.sh --strict                 # WARN 也算不通过
+#   bash deploy/preflight.sh --app-id lite3           # unit 名按身份派生（默认 m20）
 #
 # 退出码：0 = 可以部署（可能带 WARN）；1 = 有 FAIL，先修
 # ============================================================
@@ -20,12 +21,14 @@ SKIP_NET=0
 STRICT=0
 SRC_F=""
 AI_BASE=""
+APP_ID="${APP_ID:-m20}"   # 与渲染出来的 unit 名一致；非 m20 部署请用 --app-id
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --base)          BASE="${2:-}"; shift 2 ;;
         --src-front)     SRC_F="${2:-}"; shift 2 ;;
         --ai-base)       AI_BASE="${2:-}"; shift 2 ;;
+        --app-id)        APP_ID="${2:-m20}"; shift 2 ;;
         --skip-network)  SKIP_NET=1; shift ;;
         --strict)        STRICT=1; shift ;;
         -h|--help)       sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -149,7 +152,16 @@ else
         *)                 ok "路径位置" "$BASE" ;;
     esac
 
-    UNIT=/etc/systemd/system/m20-ai-detect.service
+    UNIT="/etc/systemd/system/$APP_ID-ai-detect.service"
+    if [[ ! -f "$UNIT" ]]; then
+        # 兜底：按 WorkingDirectory 反查，--app-id 与现场不一致时也能找到
+        for cand in /etc/systemd/system/*-ai-detect.service; do
+            [[ -f "$cand" ]] || continue
+            if [[ "$(sed -n 's/^WorkingDirectory=//p' "$cand" | head -1)" == "$BASE" ]]; then
+                UNIT="$cand"; break
+            fi
+        done
+    fi
     if [[ -f "$UNIT" ]]; then
         UD="$(sed -n 's/^WorkingDirectory=//p' "$UNIT" | head -1)"
         if [[ "$UD" == "$BASE" ]]; then ok "与 unit 一致" "$UD"

@@ -98,8 +98,8 @@ m20-ai-detect/
 │   └── fixtures/                  #   render_env_legacy.py：ADR-017 改造前的渲染器快照（只读守护）
 │
 ├── deploy/
-│   ├── m20-ai-detect.service      #   systemd unit（User=user / CPUAffinity=0-3 / MemoryMax=1G）——由 units/ 模板渲染
-│   ├── m20-ai-detect.env.example  #   GOS 生产配置模板（可入库，不含密钥）
+│   ├── ai-detect.service      #   systemd unit（User=user / CPUAffinity=0-3 / MemoryMax=1G）——由 units/ 模板渲染
+│   ├── ai-detect.env.example  #   GOS 生产配置模板（可入库，不含密钥）
 │   ├── site.env.example           #   部署前统一配置（目标机/相机/端口/APP_ID）；cp 成 site.env 后由 install.sh 渲染
 │   ├── render_env.py              #   site.env + 模板 → 远端 env（--app-id 改名；缺省身份不写键）
 │   ├── render_units.py            #   units/*.tmpl → unit×2/helper/sudoers 四类产物（--check 防漂移）
@@ -110,10 +110,10 @@ m20-ai-detect/
 │   ├── preflight.sh               #   【主机上执行】部署前只读体检：7 组 ~20 项，PASS/WARN/FAIL + 退出码
 │   ├── install.sh                 #   【开发机执行】测试→备份→同步→自检→重启→回滚指引
 │   ├── install-local.sh           #   【主机上执行】离线就地更新：先拷过来，再白名单覆盖+自检+重启
-│   ├── m20-ai-console.service     #   控制台 unit（User=user / 0-3 小核 / MemoryMax=256M）——由 units/ 模板渲染
-│   ├── m20-ai-console.env.example #   控制台自身配置（绑定/端口/token，可入库）
-│   ├── m20-ai-console-helper      #   root 提权 helper（sudoers 白名单精确调用，参数二次校验）——由 units/ 模板渲染
-│   ├── m20-ai-console.sudoers     #   sudoers 白名单（13 条精确命令，无通配符）——由 units/ 模板渲染
+│   ├── ai-console.service     #   控制台 unit（User=user / 0-3 小核 / MemoryMax=256M）——由 units/ 模板渲染
+│   ├── ai-console.env.example #   控制台自身配置（绑定/端口/token，可入库）
+│   ├── ai-console-helper      #   root 提权 helper（sudoers 白名单精确调用，参数二次校验）——由 units/ 模板渲染
+│   ├── ai-console.sudoers     #   sudoers 白名单（13 条精确命令，无通配符）——由 units/ 模板渲染
 │   ├── aiDetect                   #   【104 上执行】终端运维命令（up/down/restart/enable/disable/reset/status/log，ADR-007；按身份反查）
 │   ├── console-bootstrap.sh       #   【104 上执行】控制台首次部署：env/helper/sudoers/aiDetect/unit/冒烟/启动
 │   ├── profiles/                  #   平台差异片段：m20pro-dual / lite3-single / ipc-generic / local-usb
@@ -171,14 +171,14 @@ m20-ai-detect/
 **运行时是三层**（优先级从低到高）：
 
 1. **代码默认值**（`config.py` dataclass field）——只放"换任何机器都不变"的值；
-2. **`<BASE>/m20-ai-detect.env`**（由 `deploy/m20-ai-detect.env.example` 复制，**不入库**）——systemd 经 `EnvironmentFile=` 加载，**唯一的现场配置源**；
+2. **`<BASE>/m20-ai-detect.env`**（由 `deploy/ai-detect.env.example` 复制，**不入库**）——systemd 经 `EnvironmentFile=` 加载，**唯一的现场配置源**；
 3. **shell 环境变量**——临时调试覆盖，如 `M20AI_FPS=0.2 make run`。
 
 **部署期还有一层**（不参与运行时）：`deploy/site.env` —— 在开发机上把目标机/相机源/端口一次填好，
 `install.sh` 调用 `deploy/render_env.py` 把它渲染成第 2 层再上传（首次自动写；已有则需 `--with-env`，
 会先备份）。详见 `docs/迁移到新M20.md` §3.5。
 
-常用变量（完整列表见 `deploy/m20-ai-detect.env.example` 注释）：
+常用变量（完整列表见 `deploy/ai-detect.env.example` 注释）：
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
@@ -313,7 +313,7 @@ GET /api/file?path=&tail=&dl=1         # 读单文件（tail=末尾行数，dl=1
 make deploy-console              # 一键部署（install.sh → console-bootstrap.sh）
 ```
 
-`console-bootstrap.sh` 依次做：生成 `m20-ai-console.env`（600）→ 装 root helper `/usr/local/sbin/m20-ai-console-helper` + sudoers 白名单（`visudo -c` 校验）→ 装 `aiDetect` 终端命令 → 装 unit（**不再自动 enable**，开机自启默认关闭）→ 前台冒烟（curl `/api/status` + 首页）→ 启动并断言 `is-active`。
+`console-bootstrap.sh` 依次做：生成 `m20-ai-console.env`（600）→ 装 root helper `/usr/local/sbin/ai-console-helper` + sudoers 白名单（`visudo -c` 校验）→ 装 `aiDetect` 终端命令 → 装 unit（**不再自动 enable**，开机自启默认关闭）→ 前台冒烟（curl `/api/status` + 首页）→ 启动并断言 `is-active`。
 
 | 项 | 值 |
 |---|---|
@@ -369,9 +369,9 @@ unit / env / helper / sudoers / logrotate 的名字全部由 **`app_id`** 派生
 | `m20-ai-detect.env` | `user:user` | `600` | 未来可能带 AI 服务凭据 |
 | `m20-ai-console.env` | `user:user` | `600` | 同上（TOKEN 类敏感值） |
 | `spool/raw/results/alerts/log/tmp/` | `user:user` | 默认 `755`（umask 022） | 服务以 `user` 跑，无需放宽 |
-| `/etc/systemd/system/m20-ai-detect.service` | `root:root` | `644` | 只有装 unit 需要 sudo |
-| `/etc/systemd/system/m20-ai-console.service` | `root:root` | `644` | 同上 |
-| `/usr/local/sbin/m20-ai-console-helper` | `root:root` | `750` | **运行期唯一的 root 入口**，`user` 不可读不可改 |
+| `/etc/systemd/system/ai-detect.service` | `root:root` | `644` | 只有装 unit 需要 sudo |
+| `/etc/systemd/system/ai-console.service` | `root:root` | `644` | 同上 |
+| `/usr/local/sbin/ai-console-helper` | `root:root` | `750` | **运行期唯一的 root 入口**，`user` 不可读不可改 |
 | `/etc/sudoers.d/m20-ai-console` | `root:root` | `440` | 白名单：`user` 仅能以完整固定命令行调 helper 的 13 个子命令 |
 
 **全程只用到 sudo 的时机**：bootstrap.sh 装 unit + logrotate；console-bootstrap.sh 装 helper + sudoers + aiDetect + unit。运行期零裸 sudo——检测服务不碰任何系统路径；控制台与 `aiDetect` 的写操作只能经白名单 helper（svc-start/stop/restart/enable/disable、console-start/stop/restart/enable/disable、journal-vacuum、journald-limits、logrotate-rotate），参数经 `tmp/console-<sub>.req` 文件传递并由 helper 二次校验，每次调用 `logger` 留痕可审计。
@@ -388,7 +388,7 @@ unit / env / helper / sudoers / logrotate 的名字全部由 **`app_id`** 派生
 | `MemoryMax=1G` + `Nice=5` | 采样器本身很轻（ffmpeg 抽帧 + 每帧一次 HTTP），1 G 富余 |
 | `Restart=always` + `RestartSec=5` | 崩溃自愈；但**不依赖机器人任何服务**，AOS 挂了只是没帧 |
 
-**控制台 unit 的刻意差异**：`m20-ai-console.service` 只保留 `User=user` + `CPUAffinity=0-3` + `MemoryMax=256M` + `ReadWritePaths`，**不设** `NoNewPrivileges/ProtectSystem/ProtectHome` 等硬化——因为它必须经 `sudo` 调 root helper 才能做写操作，`NoNewPrivileges=true` 会直接禁掉 sudo 的 setuid，写功能全灭。补偿手段是 sudoers 白名单收窄到 13 条完整命令行（§5.1），以"最小提权面"换"功能可用"。
+**控制台 unit 的刻意差异**：`ai-console.service` 只保留 `User=user` + `CPUAffinity=0-3` + `MemoryMax=256M` + `ReadWritePaths`，**不设** `NoNewPrivileges/ProtectSystem/ProtectHome` 等硬化——因为它必须经 `sudo` 调 root helper 才能做写操作，`NoNewPrivileges=true` 会直接禁掉 sudo 的 setuid，写功能全灭。补偿手段是 sudoers 白名单收窄到 13 条完整命令行（§5.1），以"最小提权面"换"功能可用"。
 
 ### 5.3 SSH 访问链
 
@@ -451,7 +451,7 @@ LogRateLimitBurst=30
 
 ### 7.2 多人/多机协作约定
 
-- **代码唯一源**：本仓库；104 上的 `~/m20-ai-detect` 是"部署产物"，允许直接改的是**只有 `m20-ai-detect.env`**，且改动要回写到 `deploy/m20-ai-detect.env.example` 并提交。
+- **代码唯一源**：本仓库；104 上的 `~/m20-ai-detect` 是"部署产物"，允许直接改的是**只有 `m20-ai-detect.env`**，且改动要回写到 `deploy/ai-detect.env.example` 并提交。
 - **禁止在 104 上直接改 `src/`**：会被下次 `rsync --delete` 覆盖且无痕。确需热修：开发机改 → 测试 → deploy。
 - **新成员上手路径**：读本 README → `make test` 绿 → `make deploy-doctor` → 读 `docs/README.md`（含已归档编号的去处）→ 领一个子任务。
 - **变更 JSONL schema**：先 bump `record["v"]` 并在 ADR 记录迁移策略；消费者（下游分析脚本）按 `v` 分支解析。

@@ -146,7 +146,7 @@ PY
 
 # render_units_into <out_dir> [deploy_dir]：在现场用 deploy/render_units.py 渲染 unit。
 # 渲染失败（老主机缺 src/、python 版本不符等）时返回 1，由调用方决定是否
-# 退回用仓库里提交的 m20-ai-*.service。stdout 保留（"写入 <path>" 对现场有用）。
+# 退回用仓库里提交的 ai-*.service。stdout 保留（"写入 <path>" 对现场有用）。
 #
 # Windows/Git Bash 开发机上两个坑一起治（目标机 Linux 均无此行为）：
 #   ① MSYS 隐式参数改写会把 **值** 里形如 /usr/local/sbin/... 的字符串

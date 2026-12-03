@@ -15,14 +15,14 @@ Lite3 上就是 `lite3-*`。所以 `m20-*` 是**缺省身份下的名字**，不
 | 文件 | 用途 |
 |---|---|
 | `units/*.tmpl`（4 个） | systemd unit / helper / sudoers 的模板，含 `@@APP_ID@@`、`@@BASE_DIR@@` 等占位符 |
-| `m20-ai-detect.env.example`<br>`m20-ai-console.env.example` | **运行时 env 的模板**，由 `render_env.py` 读取并按 `APP_ID` 生成 `<app_id>-ai-detect.env`。名字虽叫 `.example`，但它是渲染输入，不能删 |
+| `ai-detect.env.example`<br>`ai-console.env.example` | **运行时 env 的模板**，由 `render_env.py` 读取并按 `APP_ID` 生成 `<app_id>-ai-detect.env`。名字虽叫 `.example`，但它是渲染输入，不能删 |
 
 ### 2. 兜底成品（只在渲染失败且 `APP_ID=m20` 时用）
 
 | 文件 | 说明 |
 |---|---|
-| `m20-ai-detect.service`<br>`m20-ai-console.service` | 渲染不出 unit 时的退路。`bootstrap.sh` / `console-bootstrap.sh` 里明确：非 m20 身份渲染失败就 `die`，不会硬装 |
-| `m20-ai-console-helper`<br>`m20-ai-console.sudoers` | 同上，root 提权 helper 与 sudoers 白名单 |
+| `ai-detect.service`<br>`ai-console.service` | 渲染不出 unit 时的退路。`bootstrap.sh` / `console-bootstrap.sh` 里明确：非 m20 身份渲染失败就 `die`，不会硬装 |
+| `ai-console-helper`<br>`ai-console.sudoers` | 同上，root 提权 helper 与 sudoers 白名单 |
 
 > 对 Lite3（`APP_ID=lite3`）这 4 个文件**不参与安装**，全部走渲染。
 

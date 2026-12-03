@@ -116,7 +116,7 @@ fi
 say "  ok"
 
 say "  检查 LF 行尾（CRLF 会在 Linux 上报 bad interpreter / syntax error）..."
-LFSET="src/m20_ai_detect/*.py deploy/*.sh deploy/*.service deploy/*.py deploy/identity.sh deploy/units/*.tmpl deploy/profiles/*.env deploy/m20-ai-console-helper deploy/m20-ai-console.sudoers deploy/aiDetect webconsole/*.py webconsole/static/*.html"
+LFSET="src/m20_ai_detect/*.py deploy/*.sh deploy/*.service deploy/*.py deploy/identity.sh deploy/units/*.tmpl deploy/profiles/*.env deploy/ai-console-helper deploy/ai-console.sudoers deploy/aiDetect webconsole/*.py webconsole/static/*.html"
 # 用 Python 按字节检测：Windows 的 `file` 与 MSYS 的 `grep $'\r'` 都会漏检，
 # 必须读原始字节（2026-10-18 实测：Write 落盘的 .sh 带 CRLF，上机后 bash 直接语法错误）。
 CRLF_BAD="$("$PYTHON" - $LFSET <<'PYEOF'
@@ -147,7 +147,7 @@ fi
 say "  ok"
 
 say "  检查 shell 脚本语法（bash -n）..."
-for f in deploy/*.sh deploy/m20-ai-console-helper deploy/aiDetect; do
+for f in deploy/*.sh deploy/ai-console-helper deploy/aiDetect; do
     [[ -f "$f" ]] || continue
     "${BASH:-bash}" -n "$f" || die "$f 语法错误"
 done

@@ -49,8 +49,8 @@ from m20_ai_detect.identity import (  # noqa: E402
 DEFAULT_APP_ID = DEFAULT_APP_ID
 
 KINDS = {
-    "detect": "m20-ai-detect.env.example",
-    "console": "m20-ai-console.env.example",
+    "detect": "ai-detect.env.example",
+    "console": "ai-console.env.example",
 }
 
 #: 部署期专用键：只在 site.env / 命令行出现，不写进运行时 env
