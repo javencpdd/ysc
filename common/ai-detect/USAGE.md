@@ -29,7 +29,7 @@ aiDetect log -n 50            # 最近 50 行日志（-f 跟踪、-g 关键词�
 > `aiDetect` 是随控制台一同装入的终端命令（`/usr/local/bin/aiDetect`）。若提示 command not found，先去 104 跑一次 `cd /home/djw/m20-ai-detect && bash deploy/console-bootstrap.sh` 装入；完整子命令见 §5。
 
 > 注意：远端登录账户是 `user`，`~` 展开是 `/home/user`，**工程在 `/home/djw/m20-ai-detect`，一律用绝对路径**。
-> 裸 `sudo` 无 TTY 时用 `printf "'\n" | sudo -S <命令>`（口令为半角单引号）——日常用 `aiDetect` 则不需要记这些。
+> 需要系统权限时，在目标机交互终端执行 sudo；日常可使用 `aiDetect`。
 
 ## 1. 系统在做什么
 
@@ -92,16 +92,16 @@ aiDetect down                    # 停控制台（网页打不开，采集不受
 
 systemctl status m20-ai-console --no-pager     # 状态
 # 停/起控制台（页面就打不开了，采样器不受影响，继续检测）
-printf "'\n" | sudo -S systemctl restart m20-ai-console
+sudo systemctl restart m20-ai-console
 ```
 
 卸载控制台（保留采样器）：
 
 ```bash
-printf "'\n" | sudo -S systemctl disable --now m20-ai-console
-printf "'\n" | sudo -S rm /etc/systemd/system/m20-ai-console.service
-printf "'\n" | sudo -S rm /etc/sudoers.d/m20-ai-console /usr/local/sbin/m20-ai-console-helper /usr/local/bin/aiDetect /usr/local/bin/aidetect
-printf "'\n" | sudo -S systemctl daemon-reload
+sudo systemctl disable --now m20-ai-console
+sudo rm /etc/systemd/system/m20-ai-console.service
+sudo rm /etc/sudoers.d/m20-ai-console /usr/local/sbin/m20-ai-console-helper /usr/local/bin/aiDetect /usr/local/bin/aidetect
+sudo systemctl daemon-reload
 ```
 
 设计细节（为什么独立服务、为什么零依赖、白名单清单）见 **`docs/ADR-005-可视化控制台.md`**。
@@ -299,13 +299,13 @@ aiDetect disable         # 关控制台开机自启；enable 开（默认关闭�
 
 ```bash
 # 控制台：开机自启开关（等价 aiDetect enable / disable；部署默认关闭）
-printf "'\n" | sudo -S systemctl enable m20-ai-console
-printf "'\n" | sudo -S systemctl disable m20-ai-console
+sudo systemctl enable m20-ai-console
+sudo systemctl disable m20-ai-console
 
 # 采集：运行期启停（等价 aiDetect collect on / off）与改 env 后的重启
-printf "'\n" | sudo -S systemctl start m20-ai-detect
-printf "'\n" | sudo -S systemctl stop m20-ai-detect
-printf "'\n" | sudo -S systemctl restart m20-ai-detect
+sudo systemctl start m20-ai-detect
+sudo systemctl stop m20-ai-detect
+sudo systemctl restart m20-ai-detect
 # ⚠️ 别给 m20-ai-detect 设开机自启——这是设计使然（ADR-010）：
 # 机器人重启后无人看管的采集会持续写盘（any 模式 ≈ 7 GB/天）。
 ```
@@ -315,9 +315,9 @@ printf "'\n" | sudo -S systemctl restart m20-ai-detect
 **卸载**（停用 + 移除 unit；工作空间删不删可选）：
 
 ```bash
-printf "'\n" | sudo -S systemctl disable --now m20-ai-detect
-printf "'\n" | sudo -S rm /etc/systemd/system/m20-ai-detect.service
-printf "'\n" | sudo -S systemctl daemon-reload
+sudo systemctl disable --now m20-ai-detect
+sudo rm /etc/systemd/system/m20-ai-detect.service
+sudo systemctl daemon-reload
 # 保留数据则不删 /home/djw/m20-ai-detect；确认不要了再删（results/ 是权威数据，删前先归档）
 ```
 
@@ -375,18 +375,14 @@ cd /home/djw/m20-ai-detect && set -a && . ./m20-ai-detect.env && set +a \
 |---|---|
 | `USAGE.md`（本文件） | 怎么用 |
 | `README.md` | 是什么、怎么开发协作、目录/环境/版本/权限六大块 |
-| `docs/ADR-001` | 为什么部署在 GOS 104（含 227 降级修订记录） |
-| `docs/ADR-002` | 为什么零第三方依赖 |
+| `MIGRATION.md` | 换主机怎么装（统一格式：指定目录/体检/验收/回滚） |
+| `docs/README.md` | **文档总索引**：2 篇迁移手册 + 6 篇常用 ADR + 11 条归档编号 |
 | `docs/ADR-003` | GOS 出公网路径（死网关/DNS/FORWARD 三修） |
-| `docs/ADR-004` | 车队 PTP 钉 2024 与软件时钟偏移 |
 | `docs/ADR-005` | 可视化控制台设计（5050/白名单提权/同源配置） |
-| `docs/ADR-006` | 响应留存与查看（SAVE_MODE 四值/saved/ 成对留存/重新检测） |
-| `docs/ADR-007` | 终端命令 aiDetect（up/down/restart/enable/disable/reset；helper/sudoers 白名单 6→13 条） |
-| `docs/ADR-008` | 目标图片时间轴与留存清理（`_saved_at` 真实时间/saved/ 上限与天数/开机自启默认关闭） |
-| `docs/ADR-009` | 受限只读文件浏览（`/api/files`+`/api/file`：五目录白名单、两级路径校验、tail 读大文本） |
-| `docs/ADR-010` | 配置单位语义与启动行为（裸数字=默认单位：体积 MB／时长天；`up` 只起控制台，采集默认关闭，`--all` 移除） |
-| `docs/ADR-011` | 关注目标与数据清空（alert=只存命中关注目标的帧、今日检出标签点选；清理数据 stop→purge→恢复原状态，绝不拉起停着的采集） |
-| `docs/ADR-012` | 相机画面预览（raw 最新帧优先 + ffmpeg 即时抓帧兜底；带宽友好：实时帧 3s / 即时抓帧 10s / 连续失败退避 60s / 可一键停流） |
-| `docs/ADR-013` | 控制台界面中英适配（顶栏 中文/EN 切换；静态文案 + 接口 detail/notes 全量本地化；词典一致性单测） |
-| `docs/ADR-014` | 留存卡按钮语义澄清（①留存条件／②容量与时长 分节；两个「保存」按钮各管各的，文案点明维度） |
-| `docs/ADR-015` | 卡片折叠（每卡 ▾ + 顶栏全部折叠/展开；状态记 localStorage 与语言无关；折叠暂停后台轮询） |
+| `docs/ADR-007` | 终端命令 aiDetect 与 sudoers 白名单 |
+| `docs/ADR-009` | 受限只读文件浏览（五目录白名单 + 两级路径校验） |
+| `docs/ADR-012` | 相机画面预览（raw 优先 / RTSP 兜底 / 退避 / 流量成本） |
+| `docs/ADR-017` | `APP_ID` 身份与命名 |
+
+> ADR-001/002/004/006/008/010/011/013/014/015/016 已归档（决策已固化进代码），
+> 需要原文用 git 查，命令见 `docs/README.md` 第三节。

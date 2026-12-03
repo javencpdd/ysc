@@ -6,7 +6,7 @@
 |---|---|---|
 | **装到新主机 / 换目录** | [`MIGRATION.md`](MIGRATION.md) | 统一格式（0~7 节）：`DEPLOY_DIR`/`APP_ID` 怎么改、预检、验收、回滚 |
 | **日常使用**（看检测、开采集、清理留存） | [`USAGE.md`](USAGE.md) | 面向使用者，不含部署 |
-| **为什么这么设计** | [`docs/`](docs/README.md) | 17 条 ADR + 两篇迁移手册（Lite3 / M20） |
+| **为什么这么设计** | [`docs/`](docs/README.md) | 6 篇常用 ADR + 两篇迁移手册（Lite3 / M20）；其余 11 条已归档（见该目录 README） |
 | **本页** | 能力总览与架构图 | 第一次接触先读这里，但**装机器以上面三份为准** |
 
 
@@ -120,26 +120,18 @@ m20-ai-detect/
 │   └── units/                     #   unit/helper/sudoers 模板（@@APP_ID@@ 等占位符，render_units.py 渲染）
 │
 └── docs/
-    ├── adr-template.md            #   架构决策记录模板
-    ├── ADR-001-部署位选择.md       #   为什么是 GOS 104 而不是 196/106/227
-    ├── ADR-002-运行时与依赖策略.md #   为什么零第三方依赖
-    ├── ADR-003-GOS出公网路径.md    #   死网关/DNS/时钟三连修（2026-10-15 门禁发现）
-    ├── ADR-004-车队PTP时间基准与软件时钟偏移.md # 为什么不动系统时钟、JSONL 时间戳怎么修正
-    ├── ADR-005-可视化控制台.md     #   独立服务/零依赖/白名单提权/5050 安全边界
-    ├── ADR-006-响应留存与查看.md   #   SAVE_MODE 四值条件/saved/ 成对留存/响应查看器
-    ├── ADR-007-终端运维命令aiDetect.md # up/down/restart/enable/disable/reset；helper/sudoers 白名单 6→13 条
-    ├── ADR-008-目标图片时间轴与留存清理.md # _saved_at 真实时间/saved/ 上限与天数清理/开机自启默认关闭
-    ├── ADR-009-受限只读文件浏览.md   #   /api/files + /api/file：五目录白名单、两级路径校验、tail 读大文本
-    ├── ADR-010-配置单位语义与启动行为.md # 裸数字=默认单位（体积MB/时长天）、up只起控制台、采集默认关闭
-    ├── ADR-011-关注目标与数据清空.md # 关注目标=告警+alert 留存过滤（网页可编辑）；purge 清空 saved/results/raw/spool
-    ├── ADR-012-相机画面预览.md      #   单帧快照：raw 最新帧优先 / ffmpeg 即时抓帧兜底；「相机画面」卡自动刷新
-    ├── ADR-013-控制台界面中英适配.md #   X-Lang 请求头 + 前端 i18n JSON（234 键）；顶栏中文/EN 切换；词典一致性单测
-    ├── ADR-014-留存卡按钮语义澄清.md #   ①留存条件 / ②容量与时长 分节；按钮文案点明维度；不可混淆单测
-    ├── ADR-015-卡片折叠.md          #   每卡 ▾ 折叠 + 顶栏全部折叠/展开；状态记 localStorage；折叠暂停轮询
-    ├── ADR-016-通用视频源与设备适配.md #  Source 模型 / type:// URI / 三级发现器 / profile 文件（多机型通用化）
-    ├── ADR-017-身份与命名.md        #   app_id 派生全部对外名字（unit/env/helper/sudoers/logrotate）；缺省 m20 字节级不变；migrate-rename.sh 改名迁移
-    ├── 迁移到Lite3.md              #   跨平台迁移手册：部署位选 103（120 无 ffmpeg）、复用 120 的 MediaMTX 流、APP_ID=lite3 身份隔离
-    └── 迁移到新M20.md              #   换另一套 M20（GOS）：只传哪个子目录/路径四条硬要求/6 项必改配置/两种部署模式/验收/回滚
+    ├── README.md                  #   索引：2 篇迁移手册 + 6 篇 ADR + 11 条归档说明
+    ├── 迁移到Lite3.md              #   跨平台迁移：部署位选 103（120 无 ffmpeg）、复用 120 的 MediaMTX 流、APP_ID=lite3
+    ├── 迁移到新M20.md              #   换另一套 M20（GOS）：路径四条硬要求/换路径改哪/三种传输/两种入口/验收/回滚
+    ├── ADR-003-GOS出公网路径.md    #   死网关/DNS/时钟三连修
+    ├── ADR-005-可视化控制台.md     #   独立服务/零依赖/5050 安全边界
+    ├── ADR-007-终端运维命令aiDetect.md # aiDetect 命令集 + sudoers 白名单 13 条
+    ├── ADR-009-受限只读文件浏览.md #   /api/files 五目录白名单 + 两级路径校验
+    ├── ADR-012-相机画面预览.md     #   raw 优先 / RTSP 兜底 / 折叠暂停 / 失败退避（流量成本）
+    ├── ADR-017-身份与命名.md       #   APP_ID 派生 unit/env/helper/sudoers 全部对外名字
+    └── adr-template.md            #   新增决策的模板
+    # 已归档 11 条（001/002/004/006/008/010/011/013/014/015/016）：决策已固化进代码，
+    # 需要原文用 git 历史查，命令见 docs/README.md 第三节
 ```
 
 ### 运行时数据目录（部署后由 `Store` 自动创建，已 gitignore）
@@ -166,7 +158,7 @@ m20-ai-detect/
 | ffmpeg | 任意较新版本 | `apt install ffmpeg`（bootstrap.sh 自动装） |
 | 系统 | systemd + logrotate | Ubuntu 20.04 自带 |
 
-**刻意不装**：requests / pytest / pydantic / psutil——理由与代价见 `docs/ADR-002`。
+**刻意不装**：requests / pytest / pydantic / psutil——理由与代价见 `docs/README.md` 第三节（ADR-002 已归档，原文在 git 历史）。
 
 ### 2.2 开发机（Windows / Git Bash）要求
 
@@ -442,7 +434,7 @@ LogRateLimitBurst=30
 
 - 效果（实测）：40 行/秒 → 约 1.4 行/秒（**降 96.5%**），journal 增速 295 MB/天 → 约 10 MB/天；
 - 超出的日志由 journald 记一条 `Suppressed N messages from rsdriver.service`，错误仍可见；
-- **还原**：删除该 drop-in → `systemctl daemon-reload` → `systemctl restart rsdriver`（`sudo` 口令为半角单引号 `'`）；
+- **还原**：删除该 drop-in → `systemctl daemon-reload` → `systemctl restart rsdriver`（`sudo` ）；
 - ⚠️ **这些日志本身是雷达异常的信号**（数据全 0 / 收不到消息），限流只治"刷屏"，**雷达本身是否正常需另行排查**（M20 Pro 可在 AOS 控制台看「雷达供电 Front/Back」）。
 
 ---
@@ -461,7 +453,7 @@ LogRateLimitBurst=30
 
 - **代码唯一源**：本仓库；104 上的 `~/m20-ai-detect` 是"部署产物"，允许直接改的是**只有 `m20-ai-detect.env`**，且改动要回写到 `deploy/m20-ai-detect.env.example` 并提交。
 - **禁止在 104 上直接改 `src/`**：会被下次 `rsync --delete` 覆盖且无痕。确需热修：开发机改 → 测试 → deploy。
-- **新成员上手路径**：读本 README → `make test` 绿 → `make deploy-doctor` → 读 `docs/ADR-001/002` → 领一个子任务。
+- **新成员上手路径**：读本 README → `make test` 绿 → `make deploy-doctor` → 读 `docs/README.md`（含已归档编号的去处）→ 领一个子任务。
 - **变更 JSONL schema**：先 bump `record["v"]` 并在 ADR 记录迁移策略；消费者（下游分析脚本）按 `v` 分支解析。
 
 ### 7.3 可预见的演进方向（触发即建 ADR）
