@@ -6,7 +6,7 @@
 |---|---|---|
 | `lite3/` | Lite3 机器人（103 感知导航 / 120 运动控制）笔记、主机审计与运维资料；yolo8 检测推流、监控面板、`vision-labs/` 视觉实验台、wifi 双模工具、路由脚本 | [lite3/README.md](lite3/README.md) |
 | `m20Pro/` | 山猫 M20 Pro 四足机器人资料与调研：官方文档、三主机 AOS/NOS/GOS 架构、RTSP→RTMP 推流链路与协议逆向、官方开源仓库（模型/RL 训练/导航栈/SDK）、ROS 2 部署路线 | [m20Pro/README.md](m20Pro/README.md) |
-| `common/` | **跨机器人通用件**：`ai-detect/` 云端 AI 检测采样器（可跑任意有 RTSP 的主机）、`docs/视频检测接口.md` | [common/ai-detect/README.md](common/ai-detect/README.md) |
+| `common/` | **跨机器人通用件**：`ai-detect/` 云端 AI 检测采样器、`note/` 建目录/账号权限/日志存储、`docs/视频检测接口.md` | [common/README.md](common/README.md) |
 
 **归属规则**：只对某台机器人成立 → `lite3/` 或 `m20Pro/`；两套都能用、与机型无关 → `common/`；任务已结束的一次性脚本与结果不留档，结论写进对应目录的笔记即可。
 
