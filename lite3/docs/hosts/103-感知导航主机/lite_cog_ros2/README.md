@@ -8,7 +8,7 @@
 - 用户指定名称为 `user-f20-103`；本地实际可用 SSH 别名是 `lite3-f20-1-103`，连接 `ysc@192.168.1.103`，远端 hostname 为 `lite`。
 - 本次按确认安装了本机已有 SSH 公钥；没有修改机器人业务源码、安装依赖、构建工程或启动运动节点。
 - 清点全部 **12 个一级目录、50 份 package.xml**；其中 **49 个包可被 colcon 发现**，另一个为 fast_gicp 内嵌的 Sophus。无不可访问的一级目录。
-- 逐包核对 package.xml、CMakeLists.txt、启动/配置和主要实现；接口以源码创建调用、launch 重映射与实际安装脚本为依据。读取清单见[采集文件索引](source-files.md)，完整包清单见[功能包清单](packages.md)。
+- 逐包核对 package.xml、CMakeLists.txt、启动/配置和主要实现；接口以源码创建调用、launch 重映射与实际安装脚本为依据。读取清单见[采集文件索引](附录/源码文件索引.md)，完整包清单见[功能包清单](子目录/packages.md)。
 - 这是静态源码与部署文件分析，**不是运行验收**。没有测量实时 Topic、帧率、TF 连通性、定位精度或机器人制动效果；文中运行命令未执行。
 - build/install/log/run_log、Git 元数据、二进制模型/地图不作逐行源码分析。vendor SDK、Ultralytics、IKFoM 等第三方实现按边界与主调用关系说明，不等于逐行审计其所有内部代码。
 
@@ -35,18 +35,18 @@ OpenCV 的系统包版本不能证明 Python 实际导入版本或 CUDA 功能�
 
 | 文件夹 | 核心结构 | 功能一句话概述 | 包数 | 对应笔记 |
 | --- | --- | --- | ---: | --- |
-| driver | mid360_ws、leishen_ws、realsense_ws、orbbec_ws、Livox_SDK2 | 雷达与深度相机驱动 | 9 | [driver.md](driver.md) |
-| fast_gicp | src/fast_gicp | 高速点云配准库及内嵌 Sophus | 1+1 内嵌 | [fast_gicp.md](fast_gicp.md) |
-| grid_map_foxy | src 下 15 个包 | 多层栅格地图核心、转换、滤波与显示 | 15 | [grid_map_foxy.md](grid_map_foxy.md) |
-| nav | src/{dr_nav2,hdl_localization,hdl_global_localization,sensor_test} | 点云定位与整机导航配置 | 4 | [nav.md](nav.md) |
-| navigation2-foxy | src 下 Nav2 与 DWB 包 | 本地修改的导航插件和行为树 | 11 | [navigation2-foxy.md](navigation2-foxy.md) |
-| ndt_omp | src/ndt_omp | OpenMP NDT/GICP 配准库 | 1 | [ndt_omp.md](ndt_omp.md) |
-| pipeline | src/pipeline、src/data | 航点记录、任务导航与步态命令 | 0 | [pipeline.md](pipeline.md) |
-| slam | src 下 faster_lio、pcd2grid、octomap_mapping 等 | 激光惯性建图与 PCD 转二维地图 | 5 | [slam.md](slam.md) |
-| system | scripts、map | 聚合启动与地图路径约定 | 0 | [system.md](system.md) |
-| track | src、model | RTSP 人体跟踪与速度控制 | 0 | [track.md](track.md) |
-| transfer | src/{transfer,transfer_interfaces} | ROS 与运动主机/App 的 UDP 桥接 | 2 | [transfer.md](transfer.md) |
-| voa | src/voa | 深度点云栅格化与近场速度修正 | 1 | [voa.md](voa.md) |
+| driver | mid360_ws、leishen_ws、realsense_ws、orbbec_ws、Livox_SDK2 | 雷达与深度相机驱动 | 9 | [driver.md](子目录/driver.md) |
+| fast_gicp | src/fast_gicp | 高速点云配准库及内嵌 Sophus | 1+1 内嵌 | [fast_gicp.md](子目录/fast_gicp.md) |
+| grid_map_foxy | src 下 15 个包 | 多层栅格地图核心、转换、滤波与显示 | 15 | [grid_map_foxy.md](子目录/grid_map_foxy.md) |
+| nav | src/{dr_nav2,hdl_localization,hdl_global_localization,sensor_test} | 点云定位与整机导航配置 | 4 | [nav.md](子目录/nav.md) |
+| navigation2-foxy | src 下 Nav2 与 DWB 包 | 本地修改的导航插件和行为树 | 11 | [navigation2-foxy.md](子目录/navigation2-foxy.md) |
+| ndt_omp | src/ndt_omp | OpenMP NDT/GICP 配准库 | 1 | [ndt_omp.md](子目录/ndt_omp.md) |
+| pipeline | src/pipeline、src/data | 航点记录、任务导航与步态命令 | 0 | [pipeline.md](子目录/pipeline.md) |
+| slam | src 下 faster_lio、pcd2grid、octomap_mapping 等 | 激光惯性建图与 PCD 转二维地图 | 5 | [slam.md](子目录/slam.md) |
+| system | scripts、map | 聚合启动与地图路径约定 | 0 | [system.md](子目录/system.md) |
+| track | src、model | RTSP 人体跟踪与速度控制 | 0 | [track.md](子目录/track.md) |
+| transfer | src/{transfer,transfer_interfaces} | ROS 与运动主机/App 的 UDP 桥接 | 2 | [transfer.md](子目录/transfer.md) |
+| voa | src/voa | 深度点云栅格化与近场速度修正 | 1 | [voa.md](子目录/voa.md) |
 
 ## 4. 调用关系与数据流
 
@@ -104,6 +104,6 @@ pipeline/RobotCommander ── 直接 UDP 步态/心跳 ──→ 120（不经�
 
 ## 7. 推荐阅读与复核顺序
 
-先看 [system](system.md) 的入口，再看 [driver](driver.md) 和 [transfer](transfer.md) 的输入；随后区分 [slam](slam.md) 建图、[nav](nav.md) 定位导航，最后阅读 [voa](voa.md)、[pipeline](pipeline.md) 与 [track](track.md)。底层库按问题查阅即可。
+先看 [system](子目录/system.md) 的入口，再看 [driver](子目录/driver.md) 和 [transfer](子目录/transfer.md) 的输入；随后区分 [slam](子目录/slam.md) 建图、[nav](子目录/nav.md) 定位导航，最后阅读 [voa](子目录/voa.md)、[pipeline](子目录/pipeline.md) 与 [track](子目录/track.md)。底层库按问题查阅即可。
 
 运行复核应先只读确认环境和地图、再验证传感器及 TF，最后在有急停和安全场地的条件下测试运动。本文没有授权或执行任何运动测试。不要混用 Noetic/Foxy，不要同时启动同端口的多份 transfer。

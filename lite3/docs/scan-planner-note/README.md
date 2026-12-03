@@ -1,238 +1,43 @@
-# SCAN-Planner 部署到 103 主机：评估结论与方案
+# SCAN-Planner × Lite3：部署、避坑、真机运行
 
-> 本目录是阶段性实施记录。当前可运行脚本位于 **103 主机的 `/home/test/scan_planner/scripts/`**（用户 `ysc`）；
-> 本页的“已执行”和配置数据只对应下述记录日期，不代表主机此刻状态。
+> 目标仓库：[SCAN-Planner](https://github.com/wuyi2121/SCAN-Planner)（main 分支，ROS 1 版）
+> 作业空间：`/home/test/scan_planner`（103 主机，用户 `ysc`）
+> 数据来源：103 主机 SSH 实测 + 源码核查（commit `348e8a5`）+ 2026-09-30 真机联调
 
-> 目标仓库：https://github.com/wuyi2121/SCAN-Planner （main 分支，ROS 1 版）
-> 目标主机：103（lite3-f20-1-103 / 192.168.1.103，用户 ysc）
-> 作业空间：`/home/test/scan_planner`
-> 文档状态：**已执行**（已 clone、已编译通过、仿真闭环跑通、Lite3 参数适配已完成并通过双次复跑）
-> 编写时间：2026-09-21　最后更新：2026-09-30 03:40
+## 三篇怎么读
 
-## 〇、当前进度（一眼看完）
-
-| 阶段 | 状态 | 说明 |
-|---|---|---|
-| 环境准备（代理 / apt 源 / ROS1 隔离） | ✅ 完成 | 清华 403 源已换 `ports.ubuntu.com`；代理可用 |
-| 拉取源码 | ✅ 完成 | 走代理 clone，commit `348e8a5` |
-| 编译（`-j2`，约 14 min） | ✅ 通过 | 0 错误，9 个可执行文件 + 2 个自定义 msg |
-| 仿真冒烟（navi_mode=1，lidar） | ✅ 通过 | 起点 (−19,1) → 目标 (5,0)，约 24 m，正常抵达 |
-| ros1_bridge 安装 | ✅ 完成（**当前流程用不上**） | apt 装的 0.9.7-1focal；方案 A 下整条链路纯 ROS1 闭环，无需跨栈桥接（见第 13 章） |
-| 桥接方案修正 | ✅ 完成 | **只需桥 1 个 `/cmd_vel`**，点云/里程计原生同域 |
-| Lite3 模型替换（官方 URDF + 网格） | ✅ 完成 | 新增 `lite3_description` 包 |
-| Lite3 参数适配 + A/B 回归 | ✅ 完成 | 见 `05-避坑事项.md` 第 8 章，双次复跑通过 |
-| FAST-LIO 话题适配（`/LIO/*`） | ✅ 完成 | FAST-LIO 实际发 `/Odometry` + `/cloud_registered_body`，已用 `lio_relay.launch` 补齐（第 10 章），假数据源端到端验证通过 |
-| **雷达硬件定性** | ✅ 完成 | 实为 **Livox Mid360**（IP `192.168.1.201`，抓包定性），走 ROS1 的 `start_livox.sh`；`c16.yaml` / `/rslidar_points` / `lidar_type: 4` 全是历史遗留名（第 11 章） |
-| 临时环境脚本（建立 + 备份 + 复原） | ✅ 完成 | `scripts/env.sh` 自动快照、`scripts/env_restore.sh` 精确复原，往返已实测 |
-| 真机封装脚本（自带 master 探活） | ✅ 完成 | `scripts/start_lio_relay.sh`、`scripts/start_scan_real.sh` |
-| **真机链路打通** | ✅ 完成 | 雷达/SLAM/relay/规划器/远程可视化全部实测通过（见 `07-真机联调执行报告.md`） |
-| **本体接管根因定位** | ✅ 完成（源码级） | 狗不动 ≠ 规划器没发速度：机器人必须**自主模式 + 4 Hz 心跳**才吃 `/cmd_vel`（避坑第 19 章）。已落 `scripts/auto_mode.sh`、`scripts/body_link.sh` |
-| **机器人本体运动** | ⏳ 待上电验证 | 收工前发现电量不足未实测。下次开工顺序：`auto_mode.sh auto` → `body_link.sh start` → `goal.sh 1.0 0.0 0.0` |
-
----
-
-## 一、结论（先行）
-
-**结论：可以部署，且兼容性风险低。建议按"先离线落地 + 仿真冒烟，再真机接入"两阶段推进。**
-
-判定依据一句话概括：SCAN-Planner main 分支要求的运行环境是 **Ubuntu 20.04 + ROS Noetic + Eigen3/PCL/OpenCV/Armadillo**，而 103 实测恰好是 **Ubuntu 20.04.6 + ROS Noetic（347 个包）+ PCL 1.10 + Eigen 3.3.7 + OpenCV 4.2 + Armadillo 9.8**，编译工具链（gcc 9.4 / cmake 3.16）与全部 catkin 依赖均已就位，源码中也没有 x86 专属指令或 CUDA 硬依赖，aarch64 上不存在架构阻断项。
-
-但有三条必须提前接受的现实约束：
-
-| # | 约束 | 影响 | 处置 |
+| 顺序 | 文件 | 回答什么 | 什么时候读 |
 |---|---|---|---|
-| C1 | **103 直连 GitHub 不通**（可解析但 TCP 超时），国内镜像/ROS/NVIDIA 源正常 | 裸 `git clone https://github.com/...` 会卡死 | 走本机代理 `http://192.168.2.47:7897`（**实测 clone 成功，4m29s**）；或 `gh-proxy.com` 镜像；离线 scp 仅作兜底 |
-| C2 | **103 默认跑 ROS 2 Foxy**（`transfer_ros2.service` 常驻），而 SCAN-Planner 主分支是 ROS 1 | 环境串味；两套 transfer 抢 UDP 43897 | 编译/运行前用专用脚本只 source Noetic；**联调时停掉 `transfer_ros2.service`，走纯 ROS1 链路（不需要 ros1_bridge）** |
-| C3 | **SCAN-Planner 默认参数与执行器面向 Unitree Go2**，103 载的是 Lite3 | 尺寸/速度/步态接口不匹配 | 阶段二改 `advanced_param.xml` 的机体包络与速度参数，并用 `/cmd_vel` 对接 Lite3 控制口 |
+| ① | [01-部署与发布.md](01-部署与发布.md) | 能不能装、环境对不对、怎么编译、验收标准 | 换机 / 重装 / 排查编译问题 |
+| ② | [03-真机运行.md](03-真机运行.md) | 一页照抄的启动顺序、三条安全前提、建图五步 | **每次重启后开工前** |
+| ③ | [02-避坑手册.md](02-避坑手册.md) | 25 章踩坑记录（狗不动、漂移、抢端口、规划失败…） | 出问题时按现象查 |
 
-分级建议：
+> "真机运行"排在"避坑"之前：先按流程跑通，卡住了再翻坑。
 
-- **阶段一（可行、低风险、建议立即做）**：离线落地源码 → `catkin_make` 编译 → 用自带仿真器（mockamap + pcl_render_node）跑通 navi_mode 1/2/3。此阶段**不碰真机、不改主机现有 ROS 2 服务**。
-- ~~阶段二（可行、中风险）：接真机。需要 ros1_bridge（foxy↔noetic）或等效中继…~~ **已于 2026-09-30 修正**：103 上 ROS1 侧本就有 livox 驱动 + faster_lio + 本体 IMU 通路，停掉抢占端口的 `transfer_ros2.service` 后整条链路可**纯 ROS1 闭环**，一条桥都不需要。详见 `07-真机联调执行报告.md` §3.1。
-- **不建议**：使用 `ros2-community` 分支 —— 该分支明确要求 **Ubuntu 22.04 + ROS 2 Humble + C++17**，与 103 的 20.04/Foxy 不匹配。
+## 当前进度
 
----
-
-## 二、文档索引
-
-| 文件 | 内容 |
+| 阶段 | 状态 |
 |---|---|
-| **`07-真机联调执行报告.md`** | ⭐ **阶段二结果**：链路拓扑、执行时间线、本轮解决的 8 个问题、真机实测数据、脚本清单、剩余待办 |
-| **`06-真机启动流程.md`** | ⭐ **操作单**：开 6~7 个终端、先建环境再逐个启动、每步的自检命令、排障速查表、关停顺序。**真机联调照着这份走** |
-| `01-兼容性评估.md` | 项目依赖清单、103 实测环境、逐项对照表、风险登记与降级方案 |
-| `02-部署执行方案.md` | 准备工作、作业空间目录设计、离线传输、编译、三级验证、真机接入方案、参数适配清单 |
-| `03-命令清单与回滚.md` | 可直接复制执行的命令集（含代理配置 A0、打包/传输/编译/验证）、回滚与清理步骤 |
-| `04-阶段一执行报告.md` | 阶段一落地结果：编译产物、仿真冒烟数据、ros1_bridge 需求修正说明 |
-| **`05-避坑事项.md`** | ⭐ **踩坑手册**：网络/ ROS1 隔离/ 编译/ 桥接/ Shell 操作/ 仿真判读/ Lite3 参数 全链路坑点与对策，含 A/B 实测数据表。**开工前先看这一份** |
+| 环境准备（代理 / apt 源 / ROS1 隔离） | ✅ 完成（清华 403 源已换 `ports.ubuntu.com`） |
+| 拉取 + 编译（`-j2`，约 14 min） | ✅ 通过，0 错误 |
+| 仿真冒烟（navi_mode=1, lidar） | ✅ 起点 −19,1 → 目标 5,0，约 24 m 抵达 |
+| Lite3 参数适配 + A/B 回归 | ✅ 完成（避坑 §7、§8） |
+| FAST-LIO 话题适配（`/LIO/*`） | ✅ 完成（`lio_relay.launch`） |
+| 雷达定性 | ✅ **Livox Mid360**（`192.168.1.201`），非镭神 C16 |
+| 真机数据链路 | ✅ 全通（点云 / IMU / 里程计 / 栅格 / Foxglove） |
+| **本体运动闭环** | ⏳ 待完整验证（需站立 + 自主模式 + 4 Hz 心跳） |
 
-### 脚本清单（`scripts/`）
+## 三条不变的前提
 
-| 脚本 | 作用 |
-|---|---|
-| `env.sh` | **建立 ROS1 临时环境**（source 用）。改动前先快照 18 个环境变量到 `logs/env_backup_<ts>_<pid>.sh` |
-| `env_restore.sh` | **关闭临时环境并复原**（source 用）。默认复原最近一次快照，也可带参数指定某一份 |
-| `build.sh` / `check.sh` | 编译（固定 `-j2`）／依赖自检 |
-| `run_sim.sh` / `smoke.sh` / `goal.sh` | 仿真启动、冒烟、发目标点 |
-| `ab_test.sh` | 无人值守 A/B（**测量期间禁止手动 rostopic**，见避坑 6.1） |
-| `fake_lio.py` / `test_lio_relay.sh` / `test_realworld_e2e.sh` | 假数据源 + relay 与真机链路的离线验证 |
-| `start_lio_relay.sh` | 真机：先探 master 再启 `/LIO/*` 中继，连不上 20s 内报错退出 |
-| `start_scan_real.sh` | 真机：以 `is_real_world:=true navi_mode:=1 need_extrinsic:=false` 启动规划器 |
-| `start_slam_headless.sh` | 真机：免桌面启 SLAM（自带 `rviz:=false`，绕开 `Cannot open display`） |
-| **`preflight.sh`** | ⭐ **开工预检**：12 项只读检查（环境/master/端口抢占/遥测/雷达/SLAM/relay/规划器/rosbridge/**本体接管**），末尾给"下一步建议" |
-| **`start_all.sh`** | ⭐ **一键拉起**：roscore→本体→雷达→SLAM→relay→规划器→[`--bridge`]；逐步等数据就绪，已跑则跳过，支持 `SKIP_TO=` |
-| `stop_all.sh` | 反序停上面这一串；`--all` 连 roscore 一起停 |
-| **`auto_mode.sh`** | 🔴 **机器人接管**：`auto`（自主模式 + 4 Hz 心跳，Ctrl+C 自动零速度+回手柄）/ `handle` / `zero` / `stop` |
-| **`body_link.sh`** | 🔴 **速度接通**：`start` / `stop` / `status`，把 `/scan_planner/cmd_vel` relay 到 `/cmd_vel` |
+1. **不需要 ros1_bridge**——输入侧全在 ROS 1 域；只有 `/cmd_vel` 一个跨栈点，且只桥一条 Twist；
+2. **必须先停 `transfer_ros2`**——它占 UDP 43897，是"SLAM 不出里程计"的真凶（避坑 §12）；
+3. **站立 + 自主模式 + 心跳**——缺一条机器人就不吃 `/cmd_vel`；判"有没有走"只看 `/leg_odom`。
 
----
+## 脚本在哪
 
-## 二·补、临时环境的建立与复原
+`/home/test/scan_planner/scripts/`：`env.sh`（ROS1 隔离）、`start_all.sh` / `stop_all.sh`、
+`preflight.sh`（12 项预检）、`standup.sh`、`auto_mode.sh`、`body_link.sh`、`goal.sh`、
+`build_map.sh`（copy/grid/archive）、`robot_state_probe.py`。
 
-103 的 `~/.bashrc` 默认 source **foxy**，而 SCAN-Planner 是 ROS 1，所以每个终端开工前都要切环境。
-`env.sh` 在动手改任何变量**之前**先把原值存下来，收工时 `env_restore.sh` 精确复原：
-
-```bash
-cd /home/test/scan_planner
-
-source scripts/env.sh          # 建环境；同时生成 logs/env_backup_<时间戳>_<pid>.sh
-                               # 输出: [env] ROS_DISTRO=noetic  AMENT=[empty]
-                               #       [env] ROS_MASTER_URI=http://192.168.1.103:11311
-
-# ... 干活 ...
-
-source scripts/env_restore.sh  # 关环境；含"原本没设"的变量也会被 unset
-                               # 输出: [restore] ✅ 已复原: env_backup_xxxx.sh
-```
-
-要点：
-
-- 覆盖 18 个变量：`PATH`、`PYTHONPATH`、`LD_LIBRARY_PATH`、`PKG_CONFIG_PATH`、`CMAKE_PREFIX_PATH`、
-  `ROS_*`（MASTER_URI / HOSTNAME / IP / DISTRO / VERSION / PYTHON_VERSION / ROOT / ETC_DIR / PACKAGE_PATH）、
-  `AMENT_PREFIX_PATH`、`COLCON_PREFIX_PATH`、`ROS_DOMAIN_ID`、`RMW_IMPLEMENTATION`。
-- 原本**没设**的变量在快照里写 `unset`，不是空串，复原后不留空壳。
-- 同一 shell 内重复 `source env.sh` **不会**覆盖快照（靠 `SCAN_PLANNER_ENV_BACKUP` 标记），
-  否则第二次会把 noetic 的值误当成"原值"。
-- 历史快照：`ls -lt logs/env_backup_*.sh`；指定复原：
-  `source scripts/env_restore.sh logs/env_backup_0923_023000_1234.sh`
-
-> 忘了 source 就敲命令的典型症状：`roslaunch: command not found`（foxy 里没有 roslaunch）。
-
----
-
-## 三、一页速览：关键实测数据
-
-### 103 主机（实测，非文档推断）
-
-```
-hostname      : lite
-型号          : NVIDIA Jetson Xavier NX Developer Kit
-内核 / 架构   : 5.10.120-tegra / aarch64
-JetPack       : R35.4.1（CUDA 11.4 在 /usr/local/cuda-11.4）
-系统          : Ubuntu 20.04.6 LTS (focal)
-CPU / 内存    : 6 核 / 约 6.7 GiB，swap 3 GiB
-磁盘          : / 共 117G，已用 79G，可用 33G
-编译链        : gcc/g++ 9.4.0，cmake 3.16.3，git 2.25.1，Python 3.8.10
-ROS           : /opt/ros/noetic（347 个包）+ /opt/ros/foxy；~/.bashrc 默认 source foxy
-库            : Eigen 3.3.7 / PCL 1.10.0 / OpenCV 4.2.0 / Armadillo 9.800.4 / Boost(filesystem,iostreams,program_options,serialization,system) / libglew-dev 2.1.0
-网络          : IPv4 出网可用（默认路由 via 192.168.1.120）；GitHub 直连超时，
-                国内镜像/ROS 源/NVIDIA 源正常；走 192.168.2.47:7897 代理可直连 GitHub
-常驻服务      : transfer_ros2.service（ROS 2 Foxy）、lite3-monitor.service
-现有资源      : /home/ysc/lite_cog_ros2/{driver(mid360_ws,leishen_ws,orbbec_ws,realsense_ws), slam(faster_lio,pcd2grid,octomap), nav(dr_nav2,hdl_*), transfer}
-作业目录      : /home/test/scan_planner 已存在且为空，属主 ysc:ysc，可写
-```
-
-### SCAN-Planner（main 分支，源码实测）
-
-```
-许可证        : Apache-2.0
-构建系统      : catkin_make（ROS 1，无顶层 CMakeLists，仓库根即工作空间根）
-官方测试环境  : Ubuntu 20.04 + ROS Noetic
-源码规模      : src 62 MB（.git 另 35 MB，525 个文件）
-ROS 包数量    : 12 个
-  规划器      : plan_manage / plan_env / path_searching / bspline_opt / traj_utils
-  仿真        : local_sensing / map_generator / mockamap
-  仿真工具    : go2_description / odom_visualization / pose_utils / waypoint_generator
-硬依赖        : Eigen3 ≥3、PCL ≥1.7、OpenCV、catkin 组件
-              （roscpp/rospy/std_msgs/geometry_msgs/nav_msgs/sensor_msgs/
-                visualization_msgs/tf/message_filters/message_generation/
-                cv_bridge/pcl_ros/pcl_conversions/cmake_modules/roslaunch）
-仅仿真需要    : Armadillo（pose_utils）、OpenMP、Boost
-仅 GPU 版需要 : GLEW + glfw3 + 桌面 OpenGL（默认 OFF）
-架构相关      : 无 SSE/AVX 内联汇编；无 CUDA 代码；唯一 x86_64 资产是 third_party 预编译 GLFW（USE_GPU=ON 且系统无 glfw 时才可能用到）
-运行期资源    : 纯 CPU 算法，无 GPU 推理
-```
-
----
-
-## 四、网络复测结论（2026-09-21 01:47–18:03 二次实测，推翻初次结论）
-
-初次评估（01:24）判定"103 无外网"，复测发现**网络状态是波动的**，当前已恢复且明显更好：
-
-| 测试项 | 结果 |
-|---|---|
-| 默认路由 | `default via 192.168.1.120 dev eth0`（103 的上联是 120 主机） |
-| DNS | 正常（223.5.5.5 / 119.29.29.29），github.com 等均可解析 |
-| IPv4 | **通**（ustc 镜像 0.16s、tuna 0.26s） |
-| IPv6 | 不通（无全局 IPv6 地址、无 IPv6 默认路由） |
-| GitHub 直连 | ❌ 超时（`20.205.243.166:443` 连不上） |
-| GitHub 镜像 | ✅ `gh-proxy.com`、`ghproxy.net` 的 git 协议可用（返回正确 commit `348e8a5`） |
-| **代理 192.168.2.47:7897** | ✅ **可用**。103→代理 ping 1.8ms，HTTP 代理访问 GitHub `200 / 1.8s`；**实测 clone 成功，4m29s，122M，commit `348e8a5` 校验一致** |
-| apt | ROS 源(`packages.ros.org`)、NVIDIA(`repo.download.nvidia.com`)、`ports.ubuntu.com` 均 Hit；清华 `ubuntu-ports` 返回 403（该源异常，与代理无关） |
-| **ros-foxy-ros1-bridge** | ✅ **可直接 apt 安装**（候选 `0.9.7-1focal`，arm64，来自 ROS 源）—— 阶段二桥接难点大幅降低 |
-
-**结论：可以而且应该用代理加速。** 部署路径从"离线 scp"升级为"103 上直接走代理 clone"，省去本机打包传输环节。
-
----
-
-## 五、下一步（阶段二：真机接入）
-
-已完成：clone / apt 源 / 编译 / ros1_bridge / Lite3 尺寸参数 / FAST-LIO 话题适配。
-当前只剩真机接入，**详细步骤见 `05-避坑事项.md` 第 9 章**，摘要：
-
-```bash
-cd /home/test/scan_planner
-
-# ⓪ 机器人本体 IMU（Fast-LIO 的 /imu/data 由它提供，不是雷达提供的）
-bash /home/ysc/lite_cog/system/scripts/transfer/start_transfer.sh
-# ① 雷达 = Livox Mid360（已抓包定性，见避坑第 11 章）
-#    注意：必须用 ROS1 那份；同一时刻只能起一个雷达驱动（两份都抢 :56301/:56401）
-cd /home/ysc/lite_cog/system/scripts/lidar && bash start_livox.sh
-# ② SLAM（输出 /Odometry 与 /cloud_registered_body, 不是 /LIO/*）
-bash /home/ysc/lite_cog/system/scripts/slam/start_slam.sh
-# ③ 补出 /LIO/* 三话题（脚本内部自带 source env.sh + master 探活）
-bash scripts/start_lio_relay.sh
-# ④ SCAN-Planner 真机模式（先不接机器人）
-bash scripts/start_scan_real.sh
-# ⑤ 只接一条速度（方案 A = 纯 ROS1，不需要 ros1_bridge）
-bash scripts/auto_mode.sh auto      # 自主模式 + 4 Hz 心跳（另开终端常挂，缺了狗不动）
-bash scripts/body_link.sh start     # /scan_planner/cmd_vel -> /cmd_vel（脚本内 3 秒安全确认）
-# ⑥ 首次上电：四腿离地 + 限速，再落地
-bash scripts/goal.sh 1.0 0.0 0.0    # 注意 z 用 0（/Odometry 的 body 原点 z≈0）
-```
-
-> ③ ④ 也可以手动跑：`source scripts/env.sh` 后再
-> `roslaunch scan_planner lio_relay.launch` /
-> `roslaunch scan_planner run.launch is_real_world:=true navi_mode:=1 sensor_type:=lidar need_extrinsic:=false`。
-> 但**裸敲 `roslaunch` 会报 command not found**——终端默认是 foxy，必须先建环境。
-
-> 🔴 ⑤ 里的 `auto_mode.sh` 是 2026-09-30 才定位到的**必要条件**：
-> `ros2qnx` 虽然无条件把 `/cmd_vel` 发到 43893，但机器人本体只有在**自主模式**下才吃这些包，
-> 且自主模式期间上位机必须持续发**心跳**（`kHeartBeat=0x21040001`，4 Hz），否则本体会自行退回手柄模式。
-> 详见避坑第 19 章。
-
-**数据链路①～④ 已真机实测通过；⑤（本体运动）因收工时电量不足未实测。**
-
----
-
-## 六、采纳的 Lite3 参数（回归通过）
-
-```
-double_cylinder_radius        0.18   # 包络 0.60 m × 0.36 m（源自官方 URDF 实测）
-double_cylinder_offset        0.12
-body_height                   0.30   # 仅 navi_mode=3 生效，navi_mode=1 下为空操作
-max_vel                       0.75   # 开阔场地再显式覆盖到 1.0
-closed_loop_controller/max_vy    0.50
-closed_loop_controller/max_vyaw   1.00   # 受源码 kMaxVYawLimit 钳位，最高只能 1.0
-```
-
-对照组（`run.launch`）：`robot_pkg:=go2_description` 可随时切回 Go2 模型。
+> 本目录下的 `scripts/` 为仓库侧副本；以 103 上的实际文件为准。
+> 早期分阶段记录（兼容性评估、部署方案、命令清单、联调报告）已合并进上面三篇，原文件见 git 历史。

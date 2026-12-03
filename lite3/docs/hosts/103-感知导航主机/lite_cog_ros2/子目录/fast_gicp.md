@@ -1,6 +1,6 @@
 # fast_gicp：高速点云配准库
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/fast_gicp`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/fast_gicp`。
 
 ## 1. 目录与定位
 

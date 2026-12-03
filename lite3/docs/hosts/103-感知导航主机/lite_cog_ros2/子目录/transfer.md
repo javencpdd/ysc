@@ -1,6 +1,6 @@
 # transfer：机器人 UDP 与 ROS 桥接
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/transfer`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/transfer`。
 
 ## 1. 结构与构建
 

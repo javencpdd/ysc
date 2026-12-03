@@ -1,6 +1,6 @@
 # grid_map_foxy：多层栅格地图基础设施
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/grid_map_foxy`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/grid_map_foxy`。
 
 ## 1. 全部 15 个包与结构
 
@@ -81,5 +81,5 @@ ros2 launch grid_map_demos simple_demo_launch.py
 
 这只适用于隔离的演示环境，包含 demo、可视化与 RViz，本次未运行。点云转换入口为 `ros2 launch grid_map_pcl grid_map_pcl_loader_launch.py`，运行前检查其参数、输入 PCD 和输出路径。生产 VOA 只需正确解析相关库，不要求运行演示节点。
 
-主要证据位于各包 CMake、GridMap.cpp、GridMapRosConverter.cpp、GridMapLoader.cpp、GridMapVisualization.cpp、GridMapPclLoader.cpp、helpers.cpp 和 config；逐文件路径与校验值见[源码清单](source-files.md)。
+主要证据位于各包 CMake、GridMap.cpp、GridMapRosConverter.cpp、GridMapLoader.cpp、GridMapVisualization.cpp、GridMapPclLoader.cpp、helpers.cpp 和 config；逐文件路径与校验值见[源码清单](../附录/源码文件索引.md)。
 

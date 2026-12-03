@@ -1,6 +1,6 @@
 # ROS 功能包完整清单
 
-[返回总览](README.md)。所有路径相对于远端 `/home/ysc/lite_cog_ros2/`。
+[返回总览](../README.md)。所有路径相对于远端 `/home/ysc/lite_cog_ros2/`。
 
 共 50 份 package.xml：49 个 colcon 可发现包，加上嵌套 Sophus。以下版本和依赖来自源码清单，不代表系统已安装这些依赖，也不是完整传递依赖求解结果。每个包同级 CMakeLists.txt 均已核对；主要构建目标和实现见各目录笔记。
 

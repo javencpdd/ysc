@@ -57,7 +57,7 @@ bash scripts/test_realworld_e2e.sh     # 端到端验证（可用 scripts/fake_l
 | 环境快照 | `logs/env_backup_*.sh`、`logs/env_origin.sh` |
 | 机体参数 | `src/.../advanced_param.xml`（Lite3 包络与速度已适配） |
 | 机体模型 | `src/.../lite3_description`（官方 URDF + 网格，新增包） |
-| 深度文档 | `note/01-兼容性评估.md` ～ `note/05-避坑事项.md` |
+| 深度文档 | `docs/scan-planner-note/01-部署与发布.md` ～ `03-真机运行.md` |
 
 ## 验证方法
 
@@ -92,4 +92,4 @@ echo $ROS_DISTRO                                    # 期望 foxy（复原成功
 ## 进度
 
 已完成：clone / 编译 / 仿真闭环 / ros1_bridge / Lite3 模型与参数适配 / FAST-LIO 话题适配 / 临时环境脚本 / 真机封装脚本。
-⏳ 未开始：真机本体接入（见 `note/05-避坑事项.md` 第 9 章 6 步清单）。
+⏳ 未开始：真机本体接入（见 `docs/scan-planner-note/02-避坑手册.md` 第 9 章）。

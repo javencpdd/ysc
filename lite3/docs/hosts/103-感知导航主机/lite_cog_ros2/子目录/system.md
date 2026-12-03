@@ -1,6 +1,6 @@
 # system：启动脚本与地图约定
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/system`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/system`。
 
 ## 1. 定位与结构
 
@@ -18,7 +18,7 @@ system/
 └── map/lite3.yaml
 ```
 
-脚本精确路径见[采集文件索引](source-files.md)；角色是选择环境与进程入口，没有自己的节点类、ROS Topic、Service 或 Action。
+脚本精确路径见[采集文件索引](../附录/源码文件索引.md)；角色是选择环境与进程入口，没有自己的节点类、ROS Topic、Service 或 Action。
 
 ## 2. 启动关系
 

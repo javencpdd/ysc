@@ -1,6 +1,6 @@
 # slam：激光惯性建图与地图转换
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/slam`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/slam`。
 
 ## 1. 目录和全部包
 

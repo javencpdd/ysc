@@ -1,6 +1,6 @@
 # ndt_omp：OpenMP 点云配准
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/ndt_omp`；唯一包为 `src/ndt_omp`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/ndt_omp`；唯一包为 `src/ndt_omp`。
 
 ## 1. 结构与用途
 

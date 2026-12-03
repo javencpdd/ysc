@@ -1,6 +1,6 @@
 # track：视频人体跟踪与跟随控制
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/track`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/track`。
 
 ## 1. 结构与依赖
 

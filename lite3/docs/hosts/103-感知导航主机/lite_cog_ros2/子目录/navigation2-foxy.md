@@ -1,6 +1,6 @@
 # navigation2-foxy：局部 Nav2 源码覆盖层
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/navigation2-foxy`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/navigation2-foxy`。
 
 ## 1. 全部包及部署边界
 
@@ -81,5 +81,5 @@ ros2 launch hdl_localization lite_localization.launch.py
 
 入口会启动整套定位导航并可能接收运动目标，本文未执行。overlay 顺序决定用本地还是系统版本的同名包；可用 ros2 pkg prefix 只读核对，不能仅凭源码修改认定运行进程已加载新库。
 
-本机 /opt/ros/foxy 的 localization_launch.py 已注释 AMCL，navigation_launch.py 会重写参数。包升级可能覆盖这些工作区外定制，迁移时应显式记录，详见[总览](README.md)。
+本机 /opt/ros/foxy 的 localization_launch.py 已注释 AMCL，navigation_launch.py 会重写参数。包升级可能覆盖这些工作区外定制，迁移时应显式记录，详见[总览](../README.md)。
 

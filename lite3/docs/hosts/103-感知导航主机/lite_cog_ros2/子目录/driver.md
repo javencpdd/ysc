@@ -1,6 +1,6 @@
 # driver：传感器与硬件 SDK
 
-[返回总览](README.md)。远端根目录：`/home/ysc/lite_cog_ros2/driver`。
+[返回总览](../README.md)。远端根目录：`/home/ysc/lite_cog_ros2/driver`。
 
 ## 1. 用途、结构与包
 

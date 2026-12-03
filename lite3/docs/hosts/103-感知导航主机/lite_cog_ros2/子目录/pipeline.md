@@ -1,6 +1,6 @@
 # pipeline：航点任务与步态编排
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/pipeline`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/pipeline`。
 
 ## 1. 目录结构和用途
 

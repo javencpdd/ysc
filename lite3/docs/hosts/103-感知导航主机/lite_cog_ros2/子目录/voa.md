@@ -1,6 +1,6 @@
 # voa：深度点云近场避障与速度修正
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/voa`；唯一 ROS 包为 `src/voa`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/voa`；唯一 ROS 包为 `src/voa`。
 
 ## 1. 结构与处理链
 

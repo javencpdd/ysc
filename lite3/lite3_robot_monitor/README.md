@@ -4,7 +4,7 @@
   git config --global user.name "jack"
 
 
-> **版本边界**：本目录是 `lite3` 笔记库保留的早期监控应用及前端原型，不是 103 主机功能复现仓库的完整当前部署版本。本目录有 `frontend/`，但没有下文历史说明中提到的 `deploy/` 和部分后端文件。部署 103 时请先核对 `/home/jack/lite3Code/lite3_robot_monitor/` 的实际文件及其文档；本库与代码库的对应关系见 [协作索引](../docs/codebase-map.md)。
+> **版本边界**：本目录是 `lite3` 笔记库保留的早期监控应用及前端原型，不是 103 主机功能复现仓库的完整当前部署版本。本目录有 `frontend/`，但没有下文历史说明中提到的 `deploy/` 和部分后端文件。部署 103 时请先核对 `/home/jack/lite3Code/lite3_robot_monitor/` 的实际文件及其文档；本库与代码库的对应关系见 [目录分工](../README.md)。
 
 把原先基于 **Python Tkinter** 的 Lite3 状态接收工具（`script/lite3_robot_state_receiver.py`）改造成 **前后端分离的 Web 监控系统**。
 

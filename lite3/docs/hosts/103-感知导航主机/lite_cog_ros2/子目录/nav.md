@@ -1,6 +1,6 @@
 # nav：点云定位与导航集成
 
-[返回总览](README.md)。远端路径：`/home/ysc/lite_cog_ros2/nav`。
+[返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/nav`。
 
 ## 1. 结构与职责
 
