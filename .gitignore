@@ -22,9 +22,21 @@ site/
 # lite3_robot_monitor/
 .codex-remote-bootstrap/
 
+# Third-party binary meshes (fetched from upstream deep_robotics_model, local use only)
+m20Pro/models/*/mjcf/meshes/
+m20Pro/models/*/urdf/meshes/
+
 # Credentials (never commit real config files)
 m20Pro/scripts/m20ssh.conf
 *.pem
 *.key
 .playwright-cli/*
 lite3/yolo8-migration-20261024.tar.gz
+
+# Runtime caches (regenerable)
+__pycache__/
+.pytest_cache/
+node_modules/
+
+# Car-side raw logs and logs pulled from the robot (large, regenerable, keep on disk only)
+m20Pro/.tmp_car_logs/

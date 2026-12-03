@@ -25,6 +25,9 @@ lite3/
 │   ├── project/               # 项目规划与可行性评估
 │   └── backup/                # 归档资料
 ├── lite3_robot_monitor/       # 早期监控应用与前端原型；非 103 部署权威版本
+├── tools/                     # 与 Lite3 主机配套的工具
+│   ├── lite3-wifi-mode/       # 120 热点双模（field/online）与看门狗 v2
+│   └── add-lite3-route.bat    # PC 侧到 192.168.1.0/24 的持久化路由（需管理员）
 ├── script/                    # 本地历史脚本与 lite3-robot-ssh 技能
 ├── 需要解决的通用问题/         # 跨主机待办与诊断资料（未纳入版本管理）
 │   ├── 120主机热点信息/        # 120 热点网卡信息、wifi 诊断

@@ -1,0 +1,15 @@
+[Unit]
+Description=Lite3 120 wireless mode takeover (field / online)
+Documentation=file:///usr/local/sbin/wifi_boot.sh
+After=NetworkManager.service host.service
+Wants=NetworkManager.service
+ConditionPathExists=/usr/local/sbin/wifi_mode.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wifi_boot.sh
+TimeoutStartSec=240
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
