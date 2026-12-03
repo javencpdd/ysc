@@ -87,10 +87,12 @@ timeout 15s ffmpeg -hide_banner -nostdin -rtsp_transport tcp \
 
 ### 4.1 方式 A：脚本同步（推荐）
 
-开发机在 `common/ai-detect` 根目录，先复制配置模板并编辑（`M20AI_SOURCES` 不存在就新增，**值两侧保留单引号**）：
+开发机在 `common/ai-detect` 根目录。**`deploy/site.env` 默认不存在**（含内网地址，已被
+`.gitignore` 忽略），用模板复制出来再编辑（`M20AI_SOURCES` 不存在就新增，**值两侧保留单引号**）：
 
 ```bash
 cp deploy/site.env.example deploy/site.env
+ls -l deploy/site.env          # 确认已生成
 ```
 
 ```dotenv
