@@ -52,21 +52,29 @@ while IFS= read -r robot_line || [[ -n "$robot_line" ]]; do
 done < "$robot_config"
 (("${#robot_names[@]}" > 0)) || die "配置文件没有主机：$robot_config"
 
-for robot_dependency in nmcli iw socat ssh timeout; do
+for robot_dependency in iw socat ssh timeout; do
     command -v "$robot_dependency" >/dev/null 2>&1 || die "缺少依赖：$robot_dependency"
 done
 
+# 固定读取用户的 SSH 配置：以 root 或非默认 HOME 运行时，ssh 默认读 /root/.ssh/config，
+# 导致候选别名解析失败；显式 -F 用户配置可避免。用数组以便无配置时为空。
+ssh_opts=()
+if [[ -r "${HOME:-/root}/.ssh/config" ]]; then
+    ssh_opts=(-F "${HOME}/.ssh/config")
+fi
+
 hotspot_interface() {
     local wanted_ssid="$1" iface current_ssid
-    while IFS= read -r iface; do
+    # 用 iw dev 枚举无线接口：不依赖 nmcli/D-Bus，也不使用进程替换，兼容受限 shell。
+    for iface in $(iw dev 2>/dev/null | awk '/^[[:space:]]*Interface /{print $2}'); do
         [[ "$iface" =~ ^[a-zA-Z0-9_.-]+$ ]] || continue
         current_ssid="$(iw dev "$iface" link 2>/dev/null |
-            sed -n 's/^[[:space:]]*SSID: //p')" || continue
+            sed -n 's/^[[:space:]]*SSID: //p' | head -n 1)" || continue
         if [[ "$current_ssid" == "$wanted_ssid" ]]; then
             printf '%s\n' "$iface"
             return 0
         fi
-    done < <(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2 == "wifi" {print $1}')
+    done
     return 1
 }
 
@@ -84,7 +92,7 @@ prepare_host() {
 
     IFS=',' read -r -a aliases <<< "${robot_aliases[$name]}"
     for candidate in "${aliases[@]}"; do
-        ssh_config="$(ssh -G -- "$candidate" 2>/dev/null)" || continue
+        ssh_config="$(ssh "${ssh_opts[@]}" -G -- "$candidate" 2>/dev/null)" || continue
         robot_host="$(awk '$1 == "hostname" {print $2; exit}' <<< "$ssh_config")"
         robot_user="$(awk '$1 == "user" {print $2; exit}' <<< "$ssh_config")"
         robot_port="$(awk '$1 == "port" {print $2; exit}' <<< "$ssh_config")"
@@ -128,6 +136,6 @@ shift
 prepare_host "$robot_name" || exit 2
 # 只绑定此连接到热点网卡，不修改本机全局路由。
 robot_proxy="socat - TCP4:$robot_host:$robot_port,interface=$robot_iface,connect-timeout=8"
-exec ssh -S none -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ProxyUseFdpass=no \
+exec ssh "${ssh_opts[@]}" -S none -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ProxyUseFdpass=no \
     -o "HostName=$robot_host" -o "User=$robot_user" -o "Port=$robot_port" \
     -o "ProxyCommand=$robot_proxy" -- "$robot_alias" "$@"
