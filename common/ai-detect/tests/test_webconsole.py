@@ -1123,8 +1123,10 @@ class TestDetectSingleFrameSave(unittest.TestCase):
             self.assertEqual(out["n_items"], 1)
             self.assertIn("raw_response", out)
             self.assertNotIn("result_image", out["raw_response"])
-            self.assertTrue(out["saved_image"].startswith("saved/console/console_"))
-            self.assertTrue(out["resp_path"].startswith("saved/console/console_"))
+            # 2026-12-05 起 saved/ 按天分目录：saved/<cam>/<YYYY-MM-DD>/<stem>
+            day_opt = r"(\d{4}-\d{2}-\d{2}/)?"
+            self.assertRegex(out["saved_image"], r"^saved/console/%sconsole_" % day_opt)
+            self.assertRegex(out["resp_path"], r"^saved/console/%sconsole_" % day_opt)
             self.assertTrue(os.path.exists(os.path.join(td, out["saved_image"])))
             self.assertTrue(os.path.exists(os.path.join(td, out["resp_path"])))
 

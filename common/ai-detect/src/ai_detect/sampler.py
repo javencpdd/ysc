@@ -16,7 +16,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from .capture import Capture
 from .config import Camera, Config
 from .detect import DetectResult, Detector, measure_clock_offset
-from .store import Store
+from .store import Store, day_from_stem
 
 Log = Callable[[str], None]
 
@@ -287,7 +287,7 @@ class Sampler:
         self.store.append(record)
 
         # 原始帧移入环形缓冲
-        dst = os.path.join(self.store.raw_for(cam.name), name)
+        dst = os.path.join(self.store.raw_for(cam.name, day_from_stem(stem)), name)
         try:
             os.replace(path, dst)
         except OSError:

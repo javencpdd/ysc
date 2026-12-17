@@ -241,8 +241,9 @@ class TestSavePair(unittest.TestCase):
         img_rel, json_rel = self.store.save_pair(
             "front", "front_20261015_020000", b"\xff\xd8jpg", payload
         )
-        self.assertTrue(img_rel.endswith("saved/front/front_20261015_020000.jpg"))
-        self.assertTrue(json_rel.endswith("saved/front/front_20261015_020000.json"))
+        # saved/ 从 2026-12-05 起按天分目录：saved/<cam>/<YYYY-MM-DD>/<stem>
+        self.assertEqual(img_rel, "saved/front/2026-10-15/front_20261015_020000.jpg")
+        self.assertEqual(json_rel, "saved/front/2026-10-15/front_20261015_020000.json")
         self.assertTrue(os.path.exists(os.path.join(self.tmp, img_rel)))
         with open(os.path.join(self.tmp, json_rel), encoding="utf-8") as fh:
             doc = json.load(fh)

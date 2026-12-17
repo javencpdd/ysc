@@ -336,6 +336,10 @@ class TestRenderUnits(unittest.TestCase):
         self.assertEqual(sudoers.count("/usr/local/sbin/lite3-ai-console-helper"), 13)
         self.assertIn("NOPASSWD", sudoers)
         self.assertNotIn("@@", sudoers)
+        # 用户名必须来自 --run-user，不能写死（2026-12-05 实测：模板写死 user，
+        # 导致在 ysc 账户上 svc-start 永远报 “a password is required”）
+        self.assertIn("ysc ALL=(root) NOPASSWD:", sudoers)
+        self.assertNotIn("user ALL=(root)", sudoers)
 
     def test_sudoers_drift_detected(self):
         """sudoers 漂移也要报 5（装错白名单比 unit 漂移更危险）。"""

@@ -102,20 +102,24 @@ def _pick_cam(
 
 
 def _ring_latest(cfg: Config, cam: Camera) -> Optional[Tuple[str, float]]:
-    """raw/<cam>/ 里最新的 .jpg：返回 (路径, mtime)；目录不存在或为空返回 None。"""
-    root = Store(cfg).raw_for(cam.name)
+    """raw/<cam>/ 里最新的 .jpg：返回 (路径, mtime)；目录不存在或为空返回 None。
+
+    递归下探一层日期目录（``raw/<cam>/<YYYY-MM-DD>/``），同时兼容旧的平铺文件。
+    """
+    root = Store(cfg).raw_cam_root(cam.name)
     best: Optional[Tuple[str, float]] = None
     try:
-        with os.scandir(root) as entries:
-            for ent in entries:
-                if not ent.name.lower().endswith(".jpg"):
+        for dirpath, _dirs, files in os.walk(root):
+            for fn in files:
+                if not fn.lower().endswith(".jpg"):
                     continue
+                p = os.path.join(dirpath, fn)
                 try:
-                    mtime = ent.stat().st_mtime
+                    mtime = os.stat(p).st_mtime
                 except OSError:
                     continue
                 if best is None or mtime > best[1]:
-                    best = (ent.path, mtime)
+                    best = (p, mtime)
     except OSError:
         return None
     return best

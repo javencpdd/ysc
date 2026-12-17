@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from ai_detect.capture import build_ffmpeg_cmd, build_snapshot_cmd
+from ai_detect.capture import build_ffmpeg_cmd, build_snapshot_cmd, build_stream_cmd
 from ai_detect.config import Config, Source
 from ai_detect.sources import resolve
 
@@ -110,6 +110,31 @@ class TestBuildCommands(unittest.TestCase):
     def test_snapshot_no_low_delay_for_file(self):
         cmd = build_snapshot_cmd(Source("c", "file:///tmp/a.mp4"), cfg_of())
         self.assertNotIn("nobuffer", " ".join(cmd))
+
+    def test_stream_keeps_producing_frames(self):
+        """实时流不能带 ``-frames:v 1``，否则只出一帧就退出。"""
+        cmd = build_stream_cmd(Source("c", "rtsp://h/p"), cfg_of(), fps=5, width=640)
+        joined = " ".join(cmd)
+        self.assertNotIn("-frames:v", joined)
+        self.assertIn("fps=5", joined)
+        self.assertIn("scale=640:-2", joined)
+        self.assertEqual(cmd[-1], "pipe:1")
+
+    def test_stream_fractional_fps_and_width(self):
+        cmd = build_stream_cmd(Source("c", "rtsp://h/p"), cfg_of(), fps=0.2, width=320)
+        joined = " ".join(cmd)
+        self.assertIn("fps=0.2", joined)
+        self.assertIn("scale=320:-2", joined)
+
+    def test_stream_width_zero_skips_scale(self):
+        cmd = build_stream_cmd(Source("c", "rtsp://h/p"), cfg_of(), fps=3, width=0)
+        self.assertNotIn("scale=", " ".join(cmd))
+
+    def test_stream_avoids_unsupported_rw_timeout(self):
+        """103 的 ffmpeg 4.2.7 不认 ``-rw_timeout``（会 Option not found 直接退出）。"""
+        cmd = build_stream_cmd(Source("c", "rtsp://h/p"), cfg_of())
+        self.assertNotIn("-rw_timeout", cmd)
+        self.assertIn("-nostdin", cmd)
 
     def test_global_extra_between_input_and_output(self):
         cfg = cfg_of(ffmpeg_extra=("-hwaccel", "none"))

@@ -8,6 +8,7 @@ from unittest import mock
 from datetime import datetime, timedelta, timezone
 
 from ai_detect.config import Config, Source
+from ai_detect.store import day_from_stem
 from ai_detect.detect import DetectResult
 from ai_detect.sampler import Sampler
 from ai_detect.store import Store
@@ -123,7 +124,13 @@ class TestSampler(unittest.TestCase):
         self.assertFalse(rec["result_image_saved"])
         # 帧应被移入 raw/
         self.assertFalse(os.path.exists(path))
-        self.assertTrue(os.path.exists(os.path.join(self.store.raw_for("front"), os.path.basename(path))))
+        # raw/ 按天分目录：帧落在 raw/front/<YYYY-MM-DD>/
+        day = day_from_stem(os.path.splitext(os.path.basename(path))[0])
+        self.assertTrue(
+            os.path.exists(
+                os.path.join(self.store.raw_for("front", day), os.path.basename(path))
+            )
+        )
 
     def test_failure_keeps_frame_and_logs_event(self):
         self.sampler.detector = FakeDetector([fail_result()])
@@ -438,11 +445,16 @@ class TestSaveTrigger(unittest.TestCase):
         cfg, store, s = self._sampler(M20AI_SAVE_MODE="all")
         rec = self._run_one(s, store, [])
         stem = os.path.splitext(rec["frame"])[0]
-        self.assertEqual(rec["resp_path"], "saved/front/%s.json" % stem)
-        self.assertEqual(rec["saved_image"], "saved/front/%s.jpg" % stem)
-        # 模拟 _response_detail 的查找路径
+        day = day_from_stem(stem)
+        self.assertIsNotNone(day, "帧名里的日期应可解析")
+        d = day.strftime("%Y-%m-%d")
+        self.assertEqual(rec["resp_path"], "saved/front/%s/%s.json" % (d, stem))
+        self.assertEqual(rec["saved_image"], "saved/front/%s/%s.jpg" % (d, stem))
+        # 模拟 _response_detail 的查找路径（按天分目录后多一层日期）
         self.assertTrue(
-            os.path.exists(os.path.join(cfg.base_dir, "saved", "front", stem + ".json"))
+            os.path.exists(
+                os.path.join(cfg.base_dir, "saved", "front", d, stem + ".json")
+            )
         )
 
     def test_saved_json_carries_real_time(self):

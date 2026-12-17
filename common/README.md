@@ -8,6 +8,7 @@
 | 目录 | 内容 | 入口 |
 |---|---|---|
 | `ai-detect/` | 云端 AI 检测采样器（抽帧 → HTTP 推理 → JSONL 落库 + 控制台 :5050）。零第三方依赖，profile 覆盖 4 种平台 | [ai-detect/README.md](ai-detect/README.md) |
+| `drdds/` | **共享 DDS 消息定义**（Joint/Imu/Battery/NavCmd…），2026-12-16 从 `m20Pro/sdk-deploy/src/drdds/` 迁入；M20 与 Lite3 SDK 构建共用 | [drdds/README.md](drdds/README.md) |
 | `docs/` | 通用接口文档：[`视频检测接口.md`](docs/视频检测接口.md)（AI 服务端能力与请求/响应格式） | 直接打开 |
 | `note/` | 跨机型操作笔记：建目录 / 账号权限 / 日志存储 / SSH 免密 | [note/README.md](note/README.md) |
 

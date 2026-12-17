@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime
 from typing import Any, Dict, Iterable, Optional, Tuple
@@ -30,6 +31,21 @@ _PURGE_TARGETS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "results": ("results_dir", (".jsonl",)),
     "spool": ("spool_dir", (".jpg",)),
 }
+
+
+def day_from_stem(stem: str) -> Optional[datetime]:
+    """从 ``<cam>_<YYYYMMDD>_<HHMMSS>`` 取出日期（只到天）；不规范返回 None。
+
+    raw/ 与 saved/ 的日期目录都以文件名为准 —— 帧名本来就带采集时刻，
+    这样两边永远落在同一天，不受时钟偏移或跨天处理的影响。
+    """
+    m = re.search(r"(\d{8})_(\d{6})", stem or "")
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1), "%Y%m%d")
+    except ValueError:
+        return None
 
 
 class Store:
@@ -60,15 +76,28 @@ class Store:
         os.makedirs(d, exist_ok=True)
         return d
 
-    def raw_for(self, cam: str) -> str:
+    def raw_for(self, cam: str, when: Optional[datetime] = None) -> str:
+        """raw/<cam>/；给了 when 就落到 raw/<cam>/<YYYY-MM-DD>/（按天分目录）。"""
         d = os.path.join(self.raw_dir, cam)
+        if when is not None:
+            d = os.path.join(d, when.strftime("%Y-%m-%d"))
         os.makedirs(d, exist_ok=True)
         return d
 
-    def saved_for(self, cam: str) -> str:
+    def raw_cam_root(self, cam: str) -> str:
+        """相机根目录（不含日期层）——「找最新帧」这类递归扫描用它。"""
+        return os.path.join(self.raw_dir, cam)
+
+    def saved_for(self, cam: str, when: Optional[datetime] = None) -> str:
+        """saved/<cam>/；给了 when 就落到 saved/<cam>/<YYYY-MM-DD>/。"""
         d = os.path.join(self.saved_dir, cam)
+        if when is not None:
+            d = os.path.join(d, when.strftime("%Y-%m-%d"))
         os.makedirs(d, exist_ok=True)
         return d
+
+    def saved_cam_root(self, cam: str) -> str:
+        return os.path.join(self.saved_dir, cam)
 
     def clear_spool(self) -> Tuple[int, int]:
         """清空 spool/ 下所有待推理帧（各相机 *.jpg），返回 (帧数, 字节数)。
@@ -156,7 +185,8 @@ class Store:
         """
         from .detect import strip_result_image
 
-        d = self.saved_for(cam)
+        # 按天分目录：日期取自文件名里的 YYYYMMDD（与 raw/ 同一规则，跨天不会错位）
+        d = self.saved_for(cam, day_from_stem(stem))
         img_rel: Optional[str] = None
         json_rel: Optional[str] = None
         if jpeg:

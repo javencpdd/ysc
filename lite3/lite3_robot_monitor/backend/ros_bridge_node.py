@@ -70,8 +70,8 @@ class RosBridge(Node):
         self._joint_sub = self.create_subscription(
             JointState, args.joints, self._on_joints, 10)
         self.get_logger().info(
-            "ROS 桥接已启动，转发 %s / %s / %s -> %s:%s",
-            args.imu, args.odom, args.joints, self._host, self._port,
+            f"ROS 桥接已启动，转发 {args.imu} / {args.odom} / {args.joints} "
+            f"-> {self._host}:{self._port}"
         )
 
     # ------------------------------------------------------------------
@@ -82,7 +82,7 @@ class RosBridge(Node):
                 (self._host, self._port),
             )
         except OSError as exc:
-            self.get_logger().error("转发失败: %s", exc)
+            self.get_logger().error(f"转发失败: {exc}")
 
     def _on_imu(self, msg: Imu) -> None:
         apply_imu(self._state, msg)

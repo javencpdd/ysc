@@ -14,9 +14,9 @@ m20Pro/
 ├── scripts/             跳板工具、巡检脚本与现场核查脚本（13 个跟踪文件；真实配置 m20ssh.conf 已 gitignore）
 ├── analysis/            分析报告（5 份）+ AI 服务调研原始数据
 ├── models/              官方机器人模型 M20/M20S 文本描述符（17 个文件）
-├── rl-training/         Isaac Lab 强化学习训练工程（49 个文件）
+├── rl-training/         Isaac Lab 训练工程（M20 专属；Lite3 已迁至 ../lite3/rl-training/，2026-12-16）
 ├── nav-stack/           Odin-Nav-Stack ROS 1 导航栈参考实现（235 个文件）
-├── sdk-deploy/          官方 SDK 部署源码（124 个文件）
+├── sdk-deploy/          官方 SDK 部署源码（M20 专属；Lite3/drdds 已迁出，2026-12-16）
 ├── m20Pro_robot_monitor/  M20 Pro Web 监控控制台（FastAPI + Vue3；部署于 AOS 196 /home/djw/monitor）
 └── rtsp-rtmp/           196 主机流媒体链路工程资产（89 个文件）
 ```
@@ -125,7 +125,7 @@ m20ssh --list                       # 列出目标
 
 ## 维护约定
 
-1. 本目录只收 M20 Pro 相关资料；Lite3 内容归同仓库子目录 `../lite3/`，不在此处重复归档（官方跨平台仓库 `sdk-deploy`、`rl-training` 刻意保持完整，Lite3 专属部分已在各自 README 标注）。
+1. 本目录只收 M20 Pro 相关资料。**2026-12-16 已按此约定完成物理拆分**：Lite3 SDK 三包 + img → `../lite3/sdk-deploy/`；Lite3 训练配置（5 文件 + 渲染图）→ `../lite3/rl-training/`；共享的 `drdds` → `../common/drdds/`。三处均建了 README 说明拆分来源与构建方式。Lite3 的 RTSP 推流补丁仍在 `rtsp-rtmp/patch/`（作为 M20 推流工程的对照资料保留）。
 2. 新增文件后必须更新本清单与对应子目录 README，保持"文件 ↔ 索引"一致。
 3. 密码/密钥一律脱敏：配置只提交 `*.example`，真实配置文件（含密码）禁止入库。
 4. 第三方二进制与模型网格不入库，只在子目录 README 的"未入库内容"表中记录获取方式。

@@ -25,12 +25,12 @@ ping -n 1 -w 1200 192.168.2.1 >nul 2>&1
 if not errorlevel 1 set GATEWAY=192.168.2.1
 
 if not defined GATEWAY (
-    ping -n 1 -w 1200 192.168.0.197 >nul 2>&1
-    if not errorlevel 1 set GATEWAY=192.168.0.197
+    ping -n 1 -w 1200 192.168.0.194 >nul 2>&1
+    if not errorlevel 1 set GATEWAY=192.168.0.194
 )
 
 if not defined GATEWAY (
-    echo [!] Neither 192.168.2.1 [robot hotspot] nor 192.168.0.197 [Tenda]
+    echo [!] Neither 192.168.2.1 [robot hotspot] nor 192.168.0.194 [Tenda]
     echo     is reachable.
     echo     Connect the PC to YSC-JYML-aw3bal-5G or to the Tenda WiFi first.
     goto :end

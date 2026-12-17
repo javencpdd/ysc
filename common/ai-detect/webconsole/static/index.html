@@ -42,6 +42,13 @@ h1{font-size:16px;font-weight:500;margin:0}
 .metric .v{font-size:22px;font-weight:500;margin-top:2px}
 .metric .sub{font-size:11px;color:var(--text2);margin-top:3px;line-height:1.4}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.zone{min-width:0}
+.zone[hidden]{display:none}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 14px;border-bottom:1px solid var(--border)}
+.tab{appearance:none;background:transparent;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 14px;font:inherit;font-size:13px;color:var(--text2);cursor:pointer;border-radius:4px 4px 0 0}
+.tab:hover{color:var(--text);background:var(--surface2)}
+.tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text);font-weight:600}
+.tab:focus-visible{outline:2px solid var(--infotx);outline-offset:2px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}}
 .card{background:var(--surface);border:0.5px solid var(--border);border-radius:12px;padding:16px 18px}
 .card.wide{grid-column:1/-1}
@@ -129,8 +136,8 @@ button.sm{font-size:12px;padding:3px 10px}
 <div class="wrap">
   <header>
     <div>
-      <h1>m20-ai-console</h1>
-      <div class="sub" data-i18n="app.sub">GOS 10.21.31.104:5050 · 控制 m20-ai-detect 采样服务</div>
+      <h1 id="app-title">m20-ai-console</h1>
+      <div class="sub" id="app-sub">…</div>
     </div>
     <div class="row">
       <span class="row langseg">
@@ -156,283 +163,312 @@ button.sm{font-size:12px;padding:3px 10px}
     <div class="metric"><div class="k" data-i18n="metric.disk">磁盘余量</div><div class="v" id="m-disk">–</div></div>
     <div class="metric"><div class="k" data-i18n="metric.data">检测数据</div><div class="v" id="m-data">–</div><div class="sub" id="m-data-note"></div></div>  </div>
 
-  <div class="grid">
-    <div class="card" data-fold="svc">
-      <h2><span data-i18n="svc.title">采集开关</span> <span class="tag" id="capture-tag" data-i18n="common.loading">检测中…</span></h2>
-      <div class="row">
-        <button class="primary" onclick="svc('start')" data-i18n="svc.start">开启采集</button>
-        <button class="danger" onclick="svc('stop')" data-i18n="svc.stop">停止采集</button>
-        <button onclick="svc('restart')" data-i18n="svc.restart">重启采集</button>
-      </div>
-      <div class="note" style="margin-top:10px" data-i18n-html="svc.note"><b>默认关闭</b>（ADR-010）：开启后才抽帧并调 AI（写 raw/、results/、saved/）；关闭后网页的历史数据、时间轴、文件浏览仍可用。等效命令：<code>aiDetect collect on|off</code>。systemd m20-ai-detect · 经 sudoers 白名单执行。</div>
-      <div class="statusline" id="svc-status"></div>
-    </div>
+  <div class="tabs" role="tablist" aria-label="板块">
+    <button class="tab" role="tab" id="tab-overview" data-tab="overview" aria-controls="zone-overview" aria-selected="true" data-i18n="zone.overview" data-i18n-title="zone.overview_note" title="采集开关与最近检测">概览</button>
+    <button class="tab" role="tab" id="tab-view" data-tab="view" aria-controls="zone-view" aria-selected="false" tabindex="-1" data-i18n="zone.view" data-i18n-title="zone.view_note" title="相机画面与目标图片时间轴">在线查看</button>
+    <button class="tab" role="tab" id="tab-config" data-tab="config" aria-controls="zone-config" aria-selected="false" tabindex="-1" data-i18n="zone.config" data-i18n-title="zone.config_note" title="视频源、关注目标、检测参数">配置</button>
+    <button class="tab" role="tab" id="tab-logs" data-tab="logs" aria-controls="zone-logs" aria-selected="false" tabindex="-1" data-i18n="zone.logs" data-i18n-title="zone.logs_note" title="运行日志、留存策略与数据文件">日志</button>
+  </div>
 
-    <div class="card" data-fold="recent">
-      <h2><span data-i18n="recent.title">最近检测</span> <span class="note" id="recent-sub" data-i18n="recent.hint">点任一帧看完整响应</span></h2>
-      <div id="recent"><div class="note" data-i18n="common.loading">加载中…</div></div>
-      <div class="statusline" id="recent-status"></div>
-    </div>
-
-    <div class="card wide" id="snap-card" data-fold="snap">
-      <h2><span><span data-i18n="snap.title">相机画面</span> <span class="tag" id="snap-tag" data-i18n="common.loading">加载中…</span></span><span class="note" id="snap-src"></span></h2>
-      <div class="row" style="margin-bottom:8px">
-        <span class="note" data-i18n="snap.cams_label">显示相机：</span>
-        <span class="row" id="snap-cams"></span>
-        <span class="note" style="margin-left:8px" data-i18n="snap.every_label">刷新频率：</span>
-        <select id="snap-every" onchange="snapEveryChange()" style="width:200px">
-          <option value="auto" data-i18n="snap.every_auto">自适应（实时帧 3s / 即时抓帧 10s）</option>
-          <option value="1000">1s</option>
-          <option value="2000">2s</option>
-          <option value="3000">3s</option>
-          <option value="5000">5s</option>
-          <option value="10000">10s</option>
-          <option value="30000">30s</option>
-          <option value="60000">60s</option>
-          <option value="0" data-i18n="snap.every_off">关闭（仅手动刷新）</option>
-        </select>
-        <button class="sm" onclick="snapLoad(true)" data-i18n="snap.refresh">立即刷新</button>
-        <button class="sm" onclick="stopSnap()" data-i18n="snap.stop">停止拉流</button>
-      </div>
-      <div class="note" style="margin:0 0 8px" data-i18n-html="snap.note"><b>成本</b>：采集运行中 = 读本地 <code>raw/</code> 最新帧，<b>零额外带宽</b>，且两路同刻（最适合对比）；采集未运行 = 逐路 RTSP 即时抓帧，<b>每次刷新 = 每路一条会话</b>，每路握手/等关键帧耗时不同（约 1~3s），<b>两路画面时刻会有 1~2s 偏差</b>——界面把同一轮结果一起上屏，但图像本身不是同刻。<b>不看时：折叠本卡 / 切走标签页 / 取消勾选相机 / 选「关闭」都不再发请求</b>；这<b>只停网页预览</b>，采集器照常抽帧落盘（两条链路独立）</div>
-      <div id="snap-grid" class="snapgrid"></div>
-      <div class="statusline" id="snap-status"></div>
-    </div>
-
-    <div class="card wide" data-fold="tl">
-      <h2><span data-i18n="tl.title">目标图片时间轴</span> <span class="note" id="tl-sum"></span><span class="row" id="tl-cams"></span></h2>
-      <div class="grid">
-        <div>
-          <div id="tl-imgwrap">
-            <img id="tl-img" data-i18n="tl.alt" data-i18n-title="recent.click" alt="检测结果图" title="点击查看该帧的完整响应" onclick="timelineDetail()">
-            <div class="note" id="tl-empty" data-i18n="common.loading">加载中…</div>
-          </div>
+  <div class="zone" id="zone-overview" data-zone="overview" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="grid">
+      <div class="card" data-fold="svc">
+        <h2><span data-i18n="svc.title">采集开关</span> <span class="tag" id="capture-tag" data-i18n="common.loading">检测中…</span></h2>
+        <div class="row">
+          <button class="primary" onclick="svc('start')" data-i18n="svc.start">开启采集</button>
+          <button class="danger" onclick="svc('stop')" data-i18n="svc.stop">停止采集</button>
+          <button onclick="svc('restart')" data-i18n="svc.restart">重启采集</button>
         </div>
-        <div>
-          <div class="kv"><span class="k" data-i18n="tl.ts">时间（真实时钟）</span><span id="tl-ts">–</span></div>
-          <div class="kv"><span class="k" data-i18n="tl.cam">相机 / 帧</span><span id="tl-cam" style="word-break:break-all">–</span></div>
-          <div class="kv"><span class="k" data-i18n="tl.items">检出目标</span><span id="tl-items">–</span></div>
-          <label class="f" for="tl-range" data-i18n="tl.range">时间条（左 = 更早，右 = 更新）</label>
-          <input type="range" id="tl-range" min="0" max="0" value="0" step="1" oninput="tlUserSlide(+this.value)">
-          <div class="row" style="justify-content:space-between;margin-top:4px">
-            <span class="note" id="tl-oldest">–</span>
-            <span class="note" id="tl-pos">0 / 0</span>
-            <span class="note" id="tl-newest">–</span>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <label class="check" style="margin:0"><input type="checkbox" id="tl-follow" checked> <span data-i18n="tl.follow">跟随最新</span></label>
-            <button class="sm" onclick="loadTimeline()" data-i18n="tl.refresh">刷新</button>
-            <span class="note" data-i18n="tl.note">滑动即暂停跟随；留存图超上限时从最旧自动清理</span>
-          </div>
-          <div class="statusline" id="tl-status"></div>
-        </div>
+        <div class="note" style="margin-top:10px" data-i18n-html="svc.note"><b>默认关闭</b>（ADR-010）：开启后才抽帧并调 AI（写 raw/、results/、saved/）；关闭后网页的历史数据、时间轴、文件浏览仍可用。等效命令：<code>aiDetect collect on|off</code>。systemd m20-ai-detect · 经 sudoers 白名单执行。</div>
+        <div class="statusline" id="svc-status"></div>
+      </div>
+      <div class="card" data-fold="recent">
+        <h2><span data-i18n="recent.title">最近检测</span> <span class="note" id="recent-sub" data-i18n="recent.hint">点任一帧看完整响应</span></h2>
+        <div id="recent"><div class="note" data-i18n="common.loading">加载中…</div></div>
+        <div class="statusline" id="recent-status"></div>
       </div>
     </div>
-
-    <div class="card wide" data-fold="fb">
-      <h2><span data-i18n="fb.title">数据文件（只读浏览）</span> <span class="note" data-i18n="fb.note">仅限 saved/ raw/ results/ spool/ log/ 五个目录</span></h2>
-      <div class="row">
-        <button class="sm" onclick="fbGo(fbParent)" data-i18n="fb.up">↑ 上一级</button>
-        <span class="note" id="fb-path" style="word-break:break-all">/</span>
-        <input type="text" id="fb-match" data-i18n-ph="fb.match_ph" placeholder="名称过滤" oninput="fbLoad()" style="width:130px">
-        <button class="sm" onclick="fbLoad()" data-i18n="fb.refresh">刷新</button>
-      </div>
-      <div id="fb-list"><div class="note" style="padding:12px" data-i18n="common.loading">加载中…</div></div>
-      <div class="row" style="margin-top:12px">
-        <label class="f" style="margin:0" data-i18n="fb.tail_label">文本预览行数（末尾）</label>
-        <input type="number" id="fb-tail" value="200" min="1" max="5000" step="100" style="width:100px">
-      </div>
-      <div id="fb-imgwrap" style="display:none"><img id="fb-img" data-i18n="fb.img_alt" alt="图片预览"></div>
-      <pre id="fb-preview" style="display:none"></pre>
-      <div class="statusline" id="fb-status"></div>
-    </div>
-
-    <div class="card wide" data-fold="cfg">
-      <h2><span data-i18n="cfg.title">检测配置</span></h2>
-      <div class="grid">
-        <div>
-          <label class="f" for="cap" data-i18n="cfg.cap">检测接口（AI 服务 33 项能力）</label>
-          <select id="cap"></select>
+  </div>
+  <div class="zone" id="zone-view" data-zone="view" role="tabpanel" aria-labelledby="tab-view" hidden>
+    <div class="grid">
+      <div class="card wide" id="snap-card" data-fold="snap">
+        <h2><span><span data-i18n="snap.title">相机画面</span> <span class="tag" id="snap-tag" data-i18n="common.loading">加载中…</span></span><span class="note" id="snap-src"></span></h2>
+        <div class="row" style="margin-bottom:8px">
+          <span class="note" data-i18n="snap.cams_label">显示相机：</span>
+          <span class="row" id="snap-cams"></span>
         </div>
-        <div>
-          <label class="f" data-i18n="cfg.mode">检测方式</label>
-          <label class="check"><input type="radio" name="mode" value="stream" checked onchange="setMode()"> <span data-i18n="cfg.mode_stream">视频流抽帧（服务常驻，1fps 落库）</span></label>
-          <label class="check"><input type="radio" name="mode" value="single" onchange="setMode()"> <span data-i18n="cfg.mode_single">单帧检测（上传一张图，即返即显，可勾选留存证据）</span></label>
-        </div>
-        <div>
-          <label class="f" for="obj"><span data-i18n="cfg.obj">obj_thresh</span>：<span id="obj-v">0.30</span></label>
-          <input type="range" id="obj" min="0.05" max="0.9" step="0.05" value="0.3" oninput="document.getElementById('obj-v').textContent=this.value">
-        </div>
-        <div>
-          <label class="f" for="nms"><span data-i18n="cfg.nms">nms_thresh</span>：<span id="nms-v">0.45</span></label>
-          <input type="range" id="nms" min="0.1" max="0.9" step="0.05" value="0.45" oninput="document.getElementById('nms-v').textContent=this.value">
-        </div>
-      </div>
-      <div class="row end" style="margin-top:14px">
-        <span class="note" data-i18n="cfg.note">写入 m20-ai-detect.env；采集运行中会自动重启生效，未运行则下次开启时生效</span>
-        <button class="primary" onclick="saveConfig()" data-i18n="cfg.save">保存并应用</button>
-      </div>
-      <div class="statusline" id="cfg-status"></div>
-    </div>
-
-    <div class="card" data-fold="cam">
-      <h2><span data-i18n="cam.title">视频源与采集</span></h2>
-      <div class="note" data-i18n-html="cam.note">每路源写成 <code>名称 = 类型://地址</code>（rtsp / rtmp / http(MJPEG) / device（本地相机）/ file 回放）。改动即写入 env 的 <code>M20AI_SOURCES</code>，采集运行中保存后自动重启生效，未运行则下次开启时生效。<b>本地相机</b>（device://）展开的命令行含上游禁词，需先在 env 里显式设 <code>M20AI_ALLOW_LOCAL_DEVICE=1</code> 才会被接受。</div>
-      <div id="src-list"><div class="note" style="padding:12px" data-i18n="common.loading">加载中…</div></div>
-      <div class="grid" style="margin-top:12px">
-        <div>
-          <label class="f" for="src-name" data-i18n="cam.add_name">新源名称（仅字母/数字/_-，会成为 raw/ 下的目录名）</label>
-          <input type="text" id="src-name" data-i18n-ph="cam.add_name_ph" placeholder="gate">
-        </div>
-        <div>
-          <label class="f" for="src-uri" data-i18n="cam.add_uri">地址（rtsp:// / rtmp:// / http://…mjpg / device:///dev/video0 / file://…）</label>
-          <input type="text" id="src-uri" data-i18n-ph="cam.add_uri_ph" placeholder="rtsp://host:8554/path">
-        </div>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <button class="primary" onclick="addSource()" data-i18n="cam.add">添加并应用</button>
-        <label class="check" style="margin:0"><input type="number" id="src-fps" min="0.2" max="30" step="0.5" style="width:90px" data-i18n-ph="cam.add_fps_ph" placeholder="fps 可选"> <span class="note" data-i18n="cam.add_fps">留空 = 用全局速率</span></label>
-        <button class="sm" onclick="scanSources()" data-i18n="cam.scan">扫描可视频源</button>
-      </div>
-      <div id="src-scan" style="display:none">
-        <div class="note" style="margin:10px 0 6px" data-i18n="cam.scan_hint">勾选候选源后点「加入所选」。verdict=ok 表示探测到了画面；unresolved 表示连上但需凭据/放行（如本地相机）。</div>
-        <div id="src-scan-list" style="max-height:260px;overflow:auto;border:0.5px solid var(--border);border-radius:8px"></div>
-        <div class="row" style="margin-top:8px"><button class="sm" onclick="addScanned()" data-i18n="cam.scan_add">加入所选</button><span class="note" id="src-scan-status"></span></div>
-      </div>
-      <label class="f" for="fps" data-i18n="cam.fps">抽帧速率（fps，全局默认）</label>
-      <input type="number" id="fps" value="1" min="0.2" max="30" step="0.5" style="width:100px">
-      <div class="row end" style="margin-top:12px"><button onclick="saveGlobalFps()" data-i18n="cfg.save">保存并应用</button></div>
-      <div class="statusline" id="cam-status"></div>
-    </div>
-
-    <div class="card" data-fold="alert">
-      <h2><span data-i18n="alert.title">关注目标</span></h2>
-      <label class="f" for="labels" data-i18n="alert.labels">关注目标（英文标签，逗号分隔；留空 = 不保存任何图片）</label>
-      <input type="text" id="labels" placeholder="person, car, fire" value="">
-      <div class="note" id="label-stats" style="margin-top:6px" data-i18n="alert.stats_empty">今日检出：暂无记录（开启采集并产生检测后，这里会出现可点选的标签）</div>
-      <label class="f" for="score"><span data-i18n="alert.score">触发阈值</span>：<span id="score-v">0.60</span> <span data-i18n="alert.score_note">（分值 ≥ 阈值的检出才计入）</span></label>
-      <input type="range" id="score" min="0.1" max="0.95" step="0.05" value="0.6" oninput="document.getElementById('score-v').textContent=this.value">
-      <div class="note" style="margin:8px 0 0" data-i18n-html="alert.note">命中任一关注目标的帧：<b>①</b> 计入「告警次数」；<b>②</b> 当「日志与数据留存策略」的<b>响应留存条件 = alert</b> 时，把标注结果图保存到 saved/（时间轴可回看）。<br>想“只保存检测到人的图片”：把这里设为 <span class="lchip on">person</span>、留存条件选 alert、保存并应用即可。</div>
-      <div class="row end" style="margin-top:12px"><button onclick="saveAlerts()" data-i18n="cfg.save">保存并应用</button></div>
-      <div class="statusline" id="alert-status"></div>
-    </div>
-
-    <div class="card wide" id="single-card" data-fold="single" style="display:none">
-      <h2><span data-i18n="single.title">单帧检测</span></h2>
-      <div id="drop" data-i18n="single.drop">点击选择或拖入一张图片（jpg/png，≤20MB）</div>
-      <input type="file" id="file" accept="image/*" style="display:none">
-      <div class="row" style="margin-top:10px">
-        <button class="primary" id="detect-btn" disabled data-i18n="single.start">开始检测</button>
-        <label class="check" style="margin:0"><input type="checkbox" id="single-save"> <span data-i18n="single.save_cb">保存这一帧（图 + 响应落 saved/console/）</span></label>
-        <span class="note" data-i18n="single.note">直接调 AI 接口，结果即返即显；勾选保存后同时留存证据</span>
-      </div>
-      <div class="statusline" id="detect-status"></div>
-      <img id="result-img" data-i18n="single.result_alt" alt="检测结果">
-      <div id="result-items"></div>
-      <label class="f" data-i18n="single.raw_label">原始响应 JSON（AI 接口实际返回，已剥离 base64 大图字段）</label>
-      <div class="logbox" id="result-raw" style="max-height:220px"></div>
-    </div>
-
-    <div class="card wide" id="detail-card" style="display:none">
-      <h2><span data-i18n="detail.title">响应详情</span> <span class="row"><button class="sm" onclick="closeDetail()" data-i18n="detail.close">关闭</button></span></h2>
-      <div class="grid">
-        <div>
-          <div class="kv"><span class="k" data-i18n="detail.frame">帧</span><span id="d-frame" style="word-break:break-all"></span></div>
-          <div class="kv"><span class="k" data-i18n="detail.cam">相机 / 时间</span><span id="d-cam"></span></div>
-          <div class="kv"><span class="k" data-i18n="detail.ms">耗时</span><span id="d-ms"></span></div>
-          <div class="kv"><span class="k" data-i18n="detail.source">来源</span><span id="d-source"></span></div>
-          <label class="f" data-i18n="detail.parse">解析结果（检出了什么）</label>
-          <div id="d-summary"></div>
-          <div class="row" style="margin-top:12px">
-            <button class="sm" id="d-redetect" onclick="redetectCurrent()" data-i18n="detail.redetect">重新检测（调 AI 服务）</button>
-            <span class="note" data-i18n="detail.redetect_note">用 raw/ 环形缓冲里的原帧重调，约 0.25s；未留存时才需要</span>
-          </div>
-          <div class="statusline" id="d-status"></div>
-        </div>
-        <div><img id="d-img" data-i18n="detail.img_alt" alt="检测结果图" style="display:none;max-width:100%;border-radius:8px"></div>
-      </div>
-      <label class="f" data-i18n="single.raw_label">原始响应 JSON（AI 接口实际返回，已剥离 base64 大图字段）</label>
-      <div class="logbox" id="d-raw" style="max-height:280px"></div>
-    </div>
-
-    <div class="card wide" data-fold="log">
-      <h2><span data-i18n="log.title">运行日志</span>
-        <span class="row">
-          <button class="sm" onclick="setLogLevel('all')" data-i18n="log.lv_all">全部</button>
-          <button class="sm" onclick="setLogLevel('alert')" data-i18n="log.lv_alert">告警</button>
-          <button class="sm" onclick="setLogLevel('fail')" data-i18n="log.lv_fail">失败</button>
-          <button class="sm" onclick="setLogLevel('boot')" data-i18n="log.lv_boot">启动</button>
-          <input type="text" id="log-q" data-i18n-ph="log.q_ph" placeholder="搜索关键字" style="width:140px" oninput="loadLogs()">
-          <label class="check" style="margin:0"><input type="checkbox" id="auto-refresh" checked> <span data-i18n="log.auto">自动刷新</span></label>
-        </span>
-      </h2>
-      <div class="logbox" id="logbox"><div class="note" data-i18n="common.loading">加载中…</div></div>
-      <div class="note" style="margin-top:8px" data-i18n="log.note">来源 journalctl -u m20-ai-detect（时间戳为本机时钟；若见 2024 时间说明系统时钟又被车队 PTP 拖回，权威时间以 JSONL 的 ts 为准）</div>
-    </div>
-
-    <div class="card wide" data-fold="ret">
-      <h2><span data-i18n="ret.title">日志与数据留存策略</span></h2>
-      <div class="grid">
-        <div class="ghead journal" data-i18n="ret.ghead_journal">journal 日志 —— systemd 服务运行日志（「运行日志」卡的来源）</div>
-        <div>
-          <div class="note" id="j-usage" style="margin:0 0 8px;padding:6px 10px;background:var(--surface2);border-radius:6px"></div>
-          <label class="f" for="vac-size" data-i18n="ret.vac_size">立即清理一次 — 只留最新 200M / 1G 空间</label>
-          <div class="row"><input type="text" id="vac-size" data-i18n-ph="ret.vac_size_ph" placeholder="200M" style="flex:1"><button onclick="vacuum('size')" data-i18n="ret.exec">执行</button></div>
-          <label class="f" for="vac-time" data-i18n="ret.vac_time">或立即清理一次 — 只留最近 7d / 24h</label>
-          <div class="row"><input type="text" id="vac-time" data-i18n-ph="ret.vac_time_ph" placeholder="7d" style="flex:1"><button onclick="vacuum('time')" data-i18n="ret.exec">执行</button></div>
-          <div class="note" style="margin:6px 0 0" data-i18n-html="ret.vac_note"><b>一次性动作，不是持续配置</b>：从最旧的日志开始删，删到满足限额即止（二选一），执行后 journal 仍会继续增长；作用于整机所有单元的 journal，不止本服务。<br><b>单位</b>：体积默认 MB（200=200MB），可写 K/M/G/T；时长默认<b>天</b>（7=7天），可写 s/m/h/d/w。</div>
-        </div>
-        <div>
-          <label class="f" for="max-use" data-i18n="ret.max_use">持续生效 — journald 空间上限（SystemMaxUse，如 200M）</label>
-          <input type="text" id="max-use" data-i18n-ph="ret.max_use_ph" placeholder="200M">
-          <label class="f" for="max-sec" data-i18n="ret.max_sec">持续生效 — 保留时长（MaxRetentionSec，如 7d）</label>
-          <input type="text" id="max-sec" data-i18n-ph="ret.max_sec_ph" placeholder="留空=不限">
-          <div class="row end" style="margin-top:10px"><button onclick="saveJournald()" data-i18n="ret.save_journald">保存并重启 journald</button></div>
-          <div class="note" style="margin:6px 0 0" data-i18n-html="ret.journald_note">写入 /etc/systemd/journald.conf，<b>长期生效（重启后仍有效）</b>。想“永远只留最近 200M / 7 天”，用这里，而不是上面的立即清理。<br><b>单位</b>：与左侧相同（体积默认 MB、时长默认<b>天</b>，均可带 K/M/G/T 与 s/m/h/d/w）。</div>
-        </div>
-        <div>
-          <label class="f" for="lr-rotate" data-i18n="ret.lr_rotate">文件日志轮转份数（logrotate rotate）</label>
-          <input type="text" id="lr-rotate" value="7">
-          <div class="row end" style="margin-top:10px"><button onclick="saveLogrotate()" data-i18n="ret.lr_save">保存</button></div>
-          <div class="note" style="margin:6px 0 0" data-i18n-html="ret.lr_note"><b>单位：份（整数 1–365，无单位后缀）</b>，每份=一天的日志文件。只作用于 log/*.log 文件日志（<b>不影响 journal</b>）：每天切一份、保留最近 7 份（≈ 最近 7 天）、旧份 gzip 压缩、超出 7 份的最旧自动删除。</div>
-        </div>
-        <div class="ghead data" data-i18n="ret.ghead_data">检测数据与图片 —— saved/ 留存图、raw/ 原始帧、results/ 记录、spool/ 积压</div>
-        <div>
-          <div class="sub" data-i18n="ret.sec_cond">① 留存条件 —— 什么样的帧才配存图</div>
-          <label class="f" for="save-mode" data-i18n="ret.save_mode">响应留存条件（SAVE_MODE，env 级）</label>
-          <select id="save-mode">
-            <option value="off" data-i18n="save_mode.off">off — 只写 JSONL，不存图/响应</option>
-            <option value="alert" data-i18n="save_mode.alert">alert — 只存出现「关注目标」的帧（推荐）</option>
-            <option value="any" data-i18n="save_mode.any">any — 检出任意目标都存（含误检，占用大）</option>
-            <option value="all" data-i18n="save_mode.all">all — 每帧都存（最大）</option>
+        <div class="row" style="margin-bottom:8px">
+          <span class="note" data-i18n="snap.mode_label">显示方式：</span>
+          <select id="snap-mode" onchange="snapModeChange()" style="width:250px">
+            <option value="stream" data-i18n="snap.mode_stream">实时流（连续画面，占带宽/CPU）</option>
+            <option value="snapshot" data-i18n="snap.mode_snap">单帧刷新（省资源）</option>
           </select>
-          <div class="note" style="margin:6px 0 8px" data-i18n-html="ret.cond_note"><b>只决定一帧够不够格进 saved/</b>：off = 只写 JSONL；alert = 仅命中「关注目标」的帧（清单在「关注目标」卡，为空 = 不保存）；any = 检出任意目标；all = 每帧。<br><b>raw/、results/ 与此无关</b>：无论选哪一项，原始帧和检测记录都照常保存（那是下面 ② 的容量与时长在管）。</div>
-          <div class="row end"><button onclick="saveSaveMode()" data-i18n="ret.save_mode_btn">保存留存条件（重启后生效）</button></div>
-
-          <div class="sub" data-i18n="ret.sec_quota">② 容量与时长 —— 各目录最多留多少 / 留多久</div>
-          <label class="f" for="ring-mb" data-i18n="ret.ring_mb">raw/ 环形缓冲上限（默认 200；范围 ≥10）</label>
-          <input type="text" id="ring-mb" value="200">
-          <label class="f" for="keep-days" data-i18n="ret.keep_days">results/ 保留天数（默认 0 = 永不删）</label>
-          <input type="text" id="keep-days" value="0">
-          <label class="f" for="saved-max" data-i18n="ret.saved_max">saved/ 图片总量上限（默认 500；0 = 不按体积清理）</label>
-          <input type="text" id="saved-max" value="500">
-          <label class="f" for="saved-days" data-i18n="ret.saved_days">saved/ 图片保留天数（默认 0 = 不按年龄清理）</label>
-          <input type="text" id="saved-days" value="0">
-          <div class="note" style="margin:6px 0 8px" data-i18n-html="ret.quota_note"><b>只决定“最多留多少 / 留多久”</b>，与上面的准入条件正交：raw/ 超上限挤最旧帧、results/ 超期整文件删、saved/ 按年龄 + 总量成对删。<b>四个框对应四个互不相干的维度</b>（raw 容量 / results 天数 / saved 容量 / saved 天数），改一个不影响其它三个。</div>
-          <div class="row end"><button onclick="saveEnvRetention()" data-i18n="ret.save_env">保存容量与时长（重启后生效）</button></div>
-          <div class="note" style="margin:8px 0 0" data-i18n-html="ret.env_note"><b>单位（四个数值框通用）</b>：体积类（ring/saved 上限）默认 <b>MB</b>，可写 200 / 200M / 1G；时长类（keep/days）默认<b>天</b>，可写 7 / 7d / 24h / 2w。带不带单位都行，非法单位会明确报错。<br>清理节奏：raw/ 每轮检查（挤最旧帧）、saved/ 每 10 分钟（成对删）、results/ 每小时（整文件删）。<br>磁盘参考（1 路 1fps，单对 ≈0.1MB，实测）：<b>any ≈7GB/天</b>（检出率高时几乎逐帧 → 500MB ≈ 最近 1~2 小时）；<b>alert ≈0.3GB/天</b>（视命中率 → 500MB ≈ 1~2 天）。想回看更久就调大上限（注意磁盘余量）。</div>
+          <span class="note" id="snap-q-label" style="margin-left:8px" data-i18n="snap.quality_label">画质：</span>
+          <select id="snap-quality" onchange="snapQualityChange()" style="width:200px">
+            <option value="640x5" data-i18n="snap.q_smooth">流畅 640×360 · 5 fps</option>
+            <option value="960x8" data-i18n="snap.q_clear">清晰 960×540 · 8 fps</option>
+          </select>
+          <span class="note" id="snap-every-label" style="margin-left:8px" data-i18n="snap.every_label">刷新频率：</span>
+          <select id="snap-every" onchange="snapEveryChange()" style="width:200px">
+            <option value="auto" data-i18n="snap.every_auto">自适应（实时帧 3s / 即时抓帧 10s）</option>
+            <option value="1000">1s</option>
+            <option value="2000">2s</option>
+            <option value="3000">3s</option>
+            <option value="5000">5s</option>
+            <option value="10000">10s</option>
+            <option value="30000">30s</option>
+            <option value="60000">60s</option>
+            <option value="0" data-i18n="snap.every_off">关闭（仅手动刷新）</option>
+          </select>
+          <button class="sm" onclick="snapLoad(true)" data-i18n="snap.refresh">立即刷新</button>
+          <button class="sm" onclick="stopSnap()" data-i18n="snap.stop">停止拉流</button>
         </div>
-        <div>
-          <label class="f" data-i18n="ret.purge_title">清理数据（一次性删除所选类别）</label>
-          <label class="check"><input type="checkbox" id="pg-saved"> <span data-i18n="ret.pg_saved">saved/ 留存图片与响应</span> <span class="pgn" id="pg-saved-n">（–）</span></label>
-          <label class="check"><input type="checkbox" id="pg-results"> <span data-i18n="ret.pg_results">results/ 检测记录（权威数据，删后不可恢复）</span> <span class="pgn" id="pg-results-n">（–）</span></label>
-          <label class="check"><input type="checkbox" id="pg-raw"> <span data-i18n="ret.pg_raw">raw/ 原始帧缓冲</span> <span class="pgn" id="pg-raw-n">（–）</span></label>
-          <label class="check"><input type="checkbox" id="pg-spool"> <span data-i18n="ret.pg_spool">spool/ 积压帧</span> <span class="pgn" id="pg-spool-n">（–）</span></label>
-          <div class="note" style="margin:2px 0 8px" data-i18n-html="ret.purge_note">流程：<b>停采集（仅当运行中）→ 删除所选 → 恢复采集原状态</b>（采集原本关着就不会被拉起）。清 results/ 会重置「最近检测」与今日统计；清 saved/ 会清空时间轴。</div>
-          <div class="row end"><button class="danger" onclick="purgeSelected()" data-i18n="ret.purge_btn">清空所选数据</button></div>
+        <div class="note" style="margin:0 0 8px" data-i18n-html="snap.note"><b>成本</b>：采集运行中 = 读本地 <code>raw/</code> 最新帧，<b>零额外带宽</b>，且两路同刻（最适合对比）；采集未运行 = 逐路 RTSP 即时抓帧，<b>每次刷新 = 每路一条会话</b>，每路握手/等关键帧耗时不同（约 1~3s），<b>两路画面时刻会有 1~2s 偏差</b>——界面把同一轮结果一起上屏，但图像本身不是同刻。<b>不看时：折叠本卡 / 切走标签页 / 取消勾选相机 / 选「关闭」都不再发请求</b>；这<b>只停网页预览</b>，采集器照常抽帧落盘（两条链路独立）</div>
+        <div id="snap-grid" class="snapgrid"></div>
+        <div class="statusline" id="snap-status"></div>
+      </div>
+      <div class="card wide" data-fold="tl">
+        <h2><span data-i18n="tl.title">目标图片时间轴</span> <span class="note" id="tl-sum"></span><span class="row" id="tl-cams"></span></h2>
+        <div class="grid">
+          <div>
+            <div id="tl-imgwrap">
+              <img id="tl-img" data-i18n="tl.alt" data-i18n-title="recent.click" alt="检测结果图" title="点击查看该帧的完整响应" onclick="timelineDetail()">
+              <div class="note" id="tl-empty" data-i18n="common.loading">加载中…</div>
+            </div>
+          </div>
+          <div>
+            <div class="kv"><span class="k" data-i18n="tl.ts">时间（真实时钟）</span><span id="tl-ts">–</span></div>
+            <div class="kv"><span class="k" data-i18n="tl.cam">相机 / 帧</span><span id="tl-cam" style="word-break:break-all">–</span></div>
+            <div class="kv"><span class="k" data-i18n="tl.items">检出目标</span><span id="tl-items">–</span></div>
+            <label class="f" for="tl-range" data-i18n="tl.range">时间条（左 = 更早，右 = 更新）</label>
+            <input type="range" id="tl-range" min="0" max="0" value="0" step="1" oninput="tlUserSlide(+this.value)">
+            <div class="row" style="justify-content:space-between;margin-top:4px">
+              <span class="note" id="tl-oldest">–</span>
+              <span class="note" id="tl-pos">0 / 0</span>
+              <span class="note" id="tl-newest">–</span>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <label class="check" style="margin:0"><input type="checkbox" id="tl-follow" checked> <span data-i18n="tl.follow">跟随最新</span></label>
+              <button class="sm" onclick="loadTimeline()" data-i18n="tl.refresh">刷新</button>
+              <span class="note" data-i18n="tl.note">滑动即暂停跟随；留存图超上限时从最旧自动清理</span>
+            </div>
+            <div class="statusline" id="tl-status"></div>
+          </div>
         </div>
       </div>
-      <div class="statusline" id="ret-status"></div>
+      <div class="card wide" id="single-card" data-fold="single" style="display:none">
+        <h2><span data-i18n="single.title">单帧检测</span></h2>
+        <div id="drop" data-i18n="single.drop">点击选择或拖入一张图片（jpg/png，≤20MB）</div>
+        <input type="file" id="file" accept="image/*" style="display:none">
+        <div class="row" style="margin-top:10px">
+          <button class="primary" id="detect-btn" disabled data-i18n="single.start">开始检测</button>
+          <label class="check" style="margin:0"><input type="checkbox" id="single-save"> <span data-i18n="single.save_cb">保存这一帧（图 + 响应落 saved/console/）</span></label>
+          <span class="note" data-i18n="single.note">直接调 AI 接口，结果即返即显；勾选保存后同时留存证据</span>
+        </div>
+        <div class="statusline" id="detect-status"></div>
+        <img id="result-img" data-i18n="single.result_alt" alt="检测结果">
+        <div id="result-items"></div>
+        <label class="f" data-i18n="single.raw_label">原始响应 JSON（AI 接口实际返回，已剥离 base64 大图字段）</label>
+        <div class="logbox" id="result-raw" style="max-height:220px"></div>
+      </div>
+      <div class="card wide" id="detail-card" style="display:none">
+        <h2><span data-i18n="detail.title">响应详情</span> <span class="row"><button class="sm" onclick="closeDetail()" data-i18n="detail.close">关闭</button></span></h2>
+        <div class="grid">
+          <div>
+            <div class="kv"><span class="k" data-i18n="detail.frame">帧</span><span id="d-frame" style="word-break:break-all"></span></div>
+            <div class="kv"><span class="k" data-i18n="detail.cam">相机 / 时间</span><span id="d-cam"></span></div>
+            <div class="kv"><span class="k" data-i18n="detail.ms">耗时</span><span id="d-ms"></span></div>
+            <div class="kv"><span class="k" data-i18n="detail.source">来源</span><span id="d-source"></span></div>
+            <label class="f" data-i18n="detail.parse">解析结果（检出了什么）</label>
+            <div id="d-summary"></div>
+            <div class="row" style="margin-top:12px">
+              <button class="sm" id="d-redetect" onclick="redetectCurrent()" data-i18n="detail.redetect">重新检测（调 AI 服务）</button>
+              <span class="note" data-i18n="detail.redetect_note">用 raw/ 环形缓冲里的原帧重调，约 0.25s；未留存时才需要</span>
+            </div>
+            <div class="statusline" id="d-status"></div>
+          </div>
+          <div><img id="d-img" data-i18n="detail.img_alt" alt="检测结果图" style="display:none;max-width:100%;border-radius:8px"></div>
+        </div>
+        <label class="f" data-i18n="single.raw_label">原始响应 JSON（AI 接口实际返回，已剥离 base64 大图字段）</label>
+        <div class="logbox" id="d-raw" style="max-height:280px"></div>
+      </div>
+    </div>
+  </div>
+  <div class="zone" id="zone-config" data-zone="config" role="tabpanel" aria-labelledby="tab-config" hidden>
+    <div class="grid">
+      <div class="card" data-fold="cam">
+        <h2><span data-i18n="cam.title">视频源与采集</span></h2>
+        <div class="note" data-i18n-html="cam.note">每路源写成 <code>名称 = 类型://地址</code>（rtsp / rtmp / http(MJPEG) / device（本地相机）/ file 回放）。改动即写入 env 的 <code>M20AI_SOURCES</code>，采集运行中保存后自动重启生效，未运行则下次开启时生效。<b>本地相机</b>（device://）展开的命令行含上游禁词，需先在 env 里显式设 <code>M20AI_ALLOW_LOCAL_DEVICE=1</code> 才会被接受。</div>
+        <div id="src-list"><div class="note" style="padding:12px" data-i18n="common.loading">加载中…</div></div>
+        <div class="grid" style="margin-top:12px">
+          <div>
+            <label class="f" for="src-name" data-i18n="cam.add_name">新源名称（仅字母/数字/_-，会成为 raw/ 下的目录名）</label>
+            <input type="text" id="src-name" data-i18n-ph="cam.add_name_ph" placeholder="gate">
+          </div>
+          <div>
+            <label class="f" for="src-uri" data-i18n="cam.add_uri">地址（rtsp:// / rtmp:// / http://…mjpg / device:///dev/video0 / file://…）</label>
+            <input type="text" id="src-uri" data-i18n-ph="cam.add_uri_ph" placeholder="rtsp://host:8554/path">
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="primary" onclick="addSource()" data-i18n="cam.add">添加并应用</button>
+          <label class="check" style="margin:0"><input type="number" id="src-fps" min="0.01" max="30" step="0.01" style="width:90px" data-i18n-ph="cam.add_fps_ph" placeholder="如 0.2"> <span class="note" data-i18n="cam.add_fps">留空 = 用全局速率（0.2 = 每 5 秒 1 帧）</span></label>
+          <button class="sm" onclick="scanSources()" data-i18n="cam.scan">扫描可视频源</button>
+        </div>
+        <div id="src-scan" style="display:none">
+          <div class="note" style="margin:10px 0 6px" data-i18n="cam.scan_hint">勾选候选源后点「加入所选」。verdict=ok 表示探测到了画面；unresolved 表示连上但需凭据/放行（如本地相机）。</div>
+          <div id="src-scan-list" style="max-height:260px;overflow:auto;border:0.5px solid var(--border);border-radius:8px"></div>
+          <div class="row" style="margin-top:8px"><button class="sm" onclick="addScanned()" data-i18n="cam.scan_add">加入所选</button><span class="note" id="src-scan-status"></span></div>
+        </div>
+        <label class="f" for="fps" data-i18n="cam.fps">抽帧速率（全局默认）</label>
+        <div class="row" style="align-items:center;gap:8px">
+          <select id="fps-mode" onchange="fpsModeChange()" style="width:140px">
+            <option value="sec" data-i18n="cam.fps_mode_sec">每 N 秒 1 帧</option>
+            <option value="fps" data-i18n="cam.fps_mode_fps">每秒 N 帧</option>
+          </select>
+          <input type="number" id="fps" value="1" min="0.01" max="30" step="0.1" style="width:100px">
+          <span class="note" id="fps-hint"></span>
+        </div>
+        <div class="row end" style="margin-top:12px"><button onclick="saveGlobalFps()" data-i18n="cfg.save">保存并应用</button></div>
+        <div class="statusline" id="cam-status"></div>
+      </div>
+      <div class="card" data-fold="alert">
+        <h2><span data-i18n="alert.title">关注目标</span></h2>
+        <label class="f" for="labels" data-i18n="alert.labels">关注目标（英文标签，逗号分隔；留空 = 不保存任何图片）</label>
+        <input type="text" id="labels" placeholder="person, car, fire" value="">
+        <div class="note" id="label-stats" style="margin-top:6px" data-i18n="alert.stats_empty">今日检出：暂无记录（开启采集并产生检测后，这里会出现可点选的标签）</div>
+        <label class="f" for="score"><span data-i18n="alert.score">触发阈值</span>：<span id="score-v">0.60</span> <span data-i18n="alert.score_note">（分值 ≥ 阈值的检出才计入）</span></label>
+        <input type="range" id="score" min="0.1" max="0.95" step="0.05" value="0.6" oninput="document.getElementById('score-v').textContent=this.value">
+        <div class="note" style="margin:8px 0 0" data-i18n-html="alert.note">命中任一关注目标的帧：<b>①</b> 计入「告警次数」；<b>②</b> 当「日志与数据留存策略」的<b>响应留存条件 = alert</b> 时，把标注结果图保存到 saved/（时间轴可回看）。<br>想“只保存检测到人的图片”：把这里设为 <span class="lchip on">person</span>、留存条件选 alert、保存并应用即可。</div>
+        <div class="row end" style="margin-top:12px"><button onclick="saveAlerts()" data-i18n="cfg.save">保存并应用</button></div>
+        <div class="statusline" id="alert-status"></div>
+      </div>
+      <div class="card wide" data-fold="cfg">
+        <h2><span data-i18n="cfg.title">检测配置</span></h2>
+        <div class="grid">
+          <div>
+            <label class="f" for="cap" data-i18n="cfg.cap">检测接口（AI 服务 33 项能力）</label>
+            <select id="cap"></select>
+          </div>
+          <div>
+            <label class="f" data-i18n="cfg.mode">检测方式</label>
+            <label class="check"><input type="radio" name="mode" value="stream" checked onchange="setMode()"> <span data-i18n="cfg.mode_stream">视频流抽帧（服务常驻，1fps 落库）</span></label>
+            <label class="check"><input type="radio" name="mode" value="single" onchange="setMode()"> <span data-i18n="cfg.mode_single">单帧检测（上传一张图，即返即显，可勾选留存证据）</span></label>
+          </div>
+          <div>
+            <label class="f" for="obj"><span data-i18n="cfg.obj">obj_thresh</span>：<span id="obj-v">0.30</span></label>
+            <input type="range" id="obj" min="0.05" max="0.9" step="0.05" value="0.3" oninput="document.getElementById('obj-v').textContent=this.value">
+          </div>
+          <div>
+            <label class="f" for="nms"><span data-i18n="cfg.nms">nms_thresh</span>：<span id="nms-v">0.45</span></label>
+            <input type="range" id="nms" min="0.1" max="0.9" step="0.05" value="0.45" oninput="document.getElementById('nms-v').textContent=this.value">
+          </div>
+        </div>
+        <div class="row end" style="margin-top:14px">
+          <span class="note" data-i18n="cfg.note">写入当前采集配置。采集运行时会尝试重启，停止时的改动将在下次启动时生效。</span>
+          <button class="primary" onclick="saveConfig()" data-i18n="cfg.save">保存并应用</button>
+        </div>
+        <div class="statusline" id="cfg-status"></div>
+      </div>
+    </div>
+  </div>
+  <div class="zone" id="zone-logs" data-zone="logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
+    <div class="grid">
+      <div class="card wide" data-fold="log">
+        <h2><span data-i18n="log.title">运行日志</span>
+          <span class="row">
+            <button class="sm" onclick="setLogLevel('all')" data-i18n="log.lv_all">全部</button>
+            <button class="sm" onclick="setLogLevel('alert')" data-i18n="log.lv_alert">告警</button>
+            <button class="sm" onclick="setLogLevel('fail')" data-i18n="log.lv_fail">失败</button>
+            <button class="sm" onclick="setLogLevel('boot')" data-i18n="log.lv_boot">启动</button>
+            <input type="text" id="log-q" data-i18n-ph="log.q_ph" placeholder="搜索关键字" style="width:140px" oninput="loadLogs()">
+            <label class="check" style="margin:0"><input type="checkbox" id="auto-refresh" checked> <span data-i18n="log.auto">自动刷新</span></label>
+          </span>
+        </h2>
+        <div class="logbox" id="logbox"><div class="note" data-i18n="common.loading">加载中…</div></div>
+        <div class="note" style="margin-top:8px" data-i18n="log.note">来源 journalctl -u m20-ai-detect（时间戳为本机时钟；若见 2024 时间说明系统时钟又被车队 PTP 拖回，权威时间以 JSONL 的 ts 为准）</div>
+      </div>
+      <div class="card wide" data-fold="ret">
+        <h2><span data-i18n="ret.title">日志与数据留存策略</span></h2>
+        <div class="grid">
+          <div class="ghead journal" data-i18n="ret.ghead_journal">journal 日志 —— systemd 服务运行日志（「运行日志」卡的来源）</div>
+          <div>
+            <div class="note" id="j-usage" style="margin:0 0 8px;padding:6px 10px;background:var(--surface2);border-radius:6px"></div>
+            <label class="f" for="vac-size" data-i18n="ret.vac_size">立即清理一次 — 只留最新 200M / 1G 空间</label>
+            <div class="row"><input type="text" id="vac-size" data-i18n-ph="ret.vac_size_ph" placeholder="200M" style="flex:1"><button onclick="vacuum('size')" data-i18n="ret.exec">执行</button></div>
+            <label class="f" for="vac-time" data-i18n="ret.vac_time">或立即清理一次 — 只留最近 7d / 24h</label>
+            <div class="row"><input type="text" id="vac-time" data-i18n-ph="ret.vac_time_ph" placeholder="7d" style="flex:1"><button onclick="vacuum('time')" data-i18n="ret.exec">执行</button></div>
+            <div class="note" style="margin:6px 0 0" data-i18n-html="ret.vac_note"><b>一次性动作，不是持续配置</b>：从最旧的日志开始删，删到满足限额即止（二选一），执行后 journal 仍会继续增长；作用于整机所有单元的 journal，不止本服务。<br><b>单位</b>：体积默认 MB（200=200MB），可写 K/M/G/T；时长默认<b>天</b>（7=7天），可写 s/m/h/d/w。</div>
+          </div>
+          <div>
+            <label class="f" for="max-use" data-i18n="ret.max_use">持续生效 — journald 空间上限（SystemMaxUse，如 200M）</label>
+            <input type="text" id="max-use" data-i18n-ph="ret.max_use_ph" placeholder="200M">
+            <label class="f" for="max-sec" data-i18n="ret.max_sec">持续生效 — 保留时长（MaxRetentionSec，如 7d）</label>
+            <input type="text" id="max-sec" data-i18n-ph="ret.max_sec_ph" placeholder="留空=不限">
+            <div class="row end" style="margin-top:10px"><button onclick="saveJournald()" data-i18n="ret.save_journald">保存并重启 journald</button></div>
+            <div class="note" style="margin:6px 0 0" data-i18n-html="ret.journald_note">写入 /etc/systemd/journald.conf，<b>长期生效（重启后仍有效）</b>。想“永远只留最近 200M / 7 天”，用这里，而不是上面的立即清理。<br><b>单位</b>：与左侧相同（体积默认 MB、时长默认<b>天</b>，均可带 K/M/G/T 与 s/m/h/d/w）。</div>
+          </div>
+          <div>
+            <label class="f" for="lr-rotate" data-i18n="ret.lr_rotate">文件日志轮转份数（logrotate rotate）</label>
+            <input type="text" id="lr-rotate" value="7">
+            <div class="row end" style="margin-top:10px"><button onclick="saveLogrotate()" data-i18n="ret.lr_save">保存</button></div>
+            <div class="note" style="margin:6px 0 0" data-i18n-html="ret.lr_note"><b>单位：份（整数 1–365，无单位后缀）</b>，每份=一天的日志文件。只作用于 log/*.log 文件日志（<b>不影响 journal</b>）：每天切一份、保留最近 7 份（≈ 最近 7 天）、旧份 gzip 压缩、超出 7 份的最旧自动删除。</div>
+          </div>
+          <div class="ghead data" data-i18n="ret.ghead_data">检测数据与图片 —— saved/ 留存图、raw/ 原始帧、results/ 记录、spool/ 积压</div>
+          <div>
+            <div class="sub" data-i18n="ret.sec_cond">① 留存条件 —— 什么样的帧才配存图</div>
+            <label class="f" for="save-mode" data-i18n="ret.save_mode">响应留存条件（SAVE_MODE，env 级）</label>
+            <select id="save-mode">
+              <option value="off" data-i18n="save_mode.off">off — 只写 JSONL，不存图/响应</option>
+              <option value="alert" data-i18n="save_mode.alert">alert — 只存出现「关注目标」的帧（推荐）</option>
+              <option value="any" data-i18n="save_mode.any">any — 检出任意目标都存（含误检，占用大）</option>
+              <option value="all" data-i18n="save_mode.all">all — 每帧都存（最大）</option>
+            </select>
+            <div class="note" style="margin:6px 0 8px" data-i18n-html="ret.cond_note"><b>只决定一帧够不够格进 saved/</b>：off = 只写 JSONL；alert = 仅命中「关注目标」的帧（清单在「关注目标」卡，为空 = 不保存）；any = 检出任意目标；all = 每帧。<br><b>raw/、results/ 与此无关</b>：无论选哪一项，原始帧和检测记录都照常保存（那是下面 ② 的容量与时长在管）。</div>
+            <div class="row end"><button onclick="saveSaveMode()" data-i18n="ret.save_mode_btn">保存留存条件（重启后生效）</button></div>
+
+            <div class="sub" data-i18n="ret.sec_quota">② 容量与时长 —— 各目录最多留多少 / 留多久</div>
+            <label class="f" for="ring-mb" data-i18n="ret.ring_mb">raw/ 环形缓冲上限（默认 200；范围 ≥10）</label>
+            <input type="text" id="ring-mb" value="200">
+            <label class="f" for="keep-days" data-i18n="ret.keep_days">results/ 保留天数（默认 0 = 永不删）</label>
+            <input type="text" id="keep-days" value="0">
+            <label class="f" for="saved-max" data-i18n="ret.saved_max">saved/ 图片总量上限（默认 500；0 = 不按体积清理）</label>
+            <input type="text" id="saved-max" value="500">
+            <label class="f" for="saved-days" data-i18n="ret.saved_days">saved/ 图片保留天数（默认 0 = 不按年龄清理）</label>
+            <input type="text" id="saved-days" value="0">
+            <div class="note" style="margin:6px 0 8px" data-i18n-html="ret.quota_note"><b>只决定“最多留多少 / 留多久”</b>，与上面的准入条件正交：raw/ 超上限挤最旧帧、results/ 超期整文件删、saved/ 按年龄 + 总量成对删。<b>四个框对应四个互不相干的维度</b>（raw 容量 / results 天数 / saved 容量 / saved 天数），改一个不影响其它三个。</div>
+            <div class="row end"><button onclick="saveEnvRetention()" data-i18n="ret.save_env">保存容量与时长（重启后生效）</button></div>
+            <div class="note" style="margin:8px 0 0" data-i18n-html="ret.env_note"><b>单位（四个数值框通用）</b>：体积类（ring/saved 上限）默认 <b>MB</b>，可写 200 / 200M / 1G；时长类（keep/days）默认<b>天</b>，可写 7 / 7d / 24h / 2w。带不带单位都行，非法单位会明确报错。<br>清理节奏：raw/ 每轮检查（挤最旧帧）、saved/ 每 10 分钟（成对删）、results/ 每小时（整文件删）。<br>磁盘参考（1 路 1fps，单对 ≈0.1MB，实测）：<b>any ≈7GB/天</b>（检出率高时几乎逐帧 → 500MB ≈ 最近 1~2 小时）；<b>alert ≈0.3GB/天</b>（视命中率 → 500MB ≈ 1~2 天）。想回看更久就调大上限（注意磁盘余量）。</div>
+          </div>
+          <div>
+            <label class="f" data-i18n="ret.purge_title">清理数据（一次性删除所选类别）</label>
+            <label class="check"><input type="checkbox" id="pg-saved"> <span data-i18n="ret.pg_saved">saved/ 留存图片与响应</span> <span class="pgn" id="pg-saved-n">（–）</span></label>
+            <label class="check"><input type="checkbox" id="pg-results"> <span data-i18n="ret.pg_results">results/ 检测记录（权威数据，删后不可恢复）</span> <span class="pgn" id="pg-results-n">（–）</span></label>
+            <label class="check"><input type="checkbox" id="pg-raw"> <span data-i18n="ret.pg_raw">raw/ 原始帧缓冲</span> <span class="pgn" id="pg-raw-n">（–）</span></label>
+            <label class="check"><input type="checkbox" id="pg-spool"> <span data-i18n="ret.pg_spool">spool/ 积压帧</span> <span class="pgn" id="pg-spool-n">（–）</span></label>
+            <div class="note" style="margin:2px 0 8px" data-i18n-html="ret.purge_note">流程：<b>停采集（仅当运行中）→ 删除所选 → 恢复采集原状态</b>（采集原本关着就不会被拉起）。清 results/ 会重置「最近检测」与今日统计；清 saved/ 会清空时间轴。</div>
+            <div class="row end"><button class="danger" onclick="purgeSelected()" data-i18n="ret.purge_btn">清空所选数据</button></div>
+          </div>
+        </div>
+        <div class="statusline" id="ret-status"></div>
+      </div>
+      <div class="card wide" data-fold="fb">
+        <h2><span data-i18n="fb.title">数据文件（只读浏览）</span> <span class="note" data-i18n="fb.note">仅限 saved/ raw/ results/ spool/ log/ 五个目录</span></h2>
+        <div class="row">
+          <button class="sm" onclick="fbGo(fbParent)" data-i18n="fb.up">↑ 上一级</button>
+          <span class="note" id="fb-path" style="word-break:break-all">/</span>
+          <input type="text" id="fb-match" data-i18n-ph="fb.match_ph" placeholder="名称过滤" oninput="fbLoad()" style="width:130px">
+          <button class="sm" onclick="fbLoad()" data-i18n="fb.refresh">刷新</button>
+        </div>
+        <div id="fb-list"><div class="note" style="padding:12px" data-i18n="common.loading">加载中…</div></div>
+        <div class="row" style="margin-top:12px">
+          <label class="f" style="margin:0" data-i18n="fb.tail_label">文本预览行数（末尾）</label>
+          <input type="number" id="fb-tail" value="200" min="1" max="5000" step="100" style="width:100px">
+        </div>
+        <div id="fb-imgwrap" style="display:none"><img id="fb-img" data-i18n="fb.img_alt" alt="图片预览"></div>
+        <pre id="fb-preview" style="display:none"></pre>
+        <div class="statusline" id="fb-status"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -440,7 +476,15 @@ button.sm{font-size:12px;padding:3px 10px}
 <script type="application/json" id="i18n-data">
 {
 "zh": {
-  "app.sub": "GOS 10.21.31.104:5050 · 控制 m20-ai-detect 采样服务",
+  "zone.overview": "概览",
+  "zone.overview_note": "采集开关与最近检测",
+  "zone.view": "在线查看",
+  "zone.view_note": "相机画面与目标图片时间轴",
+  "zone.config": "配置",
+  "zone.config_note": "视频源、关注目标、检测参数",
+  "zone.logs": "日志",
+  "zone.logs_note": "运行日志、留存策略与数据文件",
+  "app.sub_tpl": "控制 {name} 采样服务",
   "theme.btn": "主题",
   "theme.title": "切换主题",
   "token.need": "需要访问 token：",
@@ -490,6 +534,16 @@ button.sm{font-size:12px;padding:3px 10px}
   "age.min": "{n} 分钟",
   "age.hour": "{n} 小时",
   "snap.title": "相机画面",
+  "snap.mode_label": "显示方式：",
+  "snap.mode_stream": "实时流（连续画面，占带宽/CPU）",
+  "snap.mode_snap": "单帧刷新（省资源）",
+  "snap.quality_label": "画质：",
+  "snap.q_smooth": "流畅 640×360 · 5 fps",
+  "snap.q_clear": "清晰 960×540 · 8 fps",
+  "snap.streaming": "实时流中",
+  "snap.stream_fail": "实时流不可用（后端未重启或视频源不可达）",
+  "snap.stream_stopped": "已停止实时流——只停网页预览，采集器照常抽帧落盘",
+  "snap.cost_stream": "实时流 × {n} 路：每路一条常驻 RTSP 会话 + 服务端转码（约占单核 10~20%），合计约 1~3 Mbps。看完请切回「单帧刷新」或点「停止拉流」",
   "snap.cams_label": "显示相机：",
   "snap.every_label": "刷新频率：",
   "snap.every_auto": "自适应（实时帧 3s / 即时抓帧 10s）",
@@ -550,6 +604,7 @@ button.sm{font-size:12px;padding:3px 10px}
   "fb.refresh": "刷新",
   "fb.tail_label": "文本预览行数（末尾）",
   "fb.img_alt": "图片预览",
+  "fb.img_fail": "图片加载失败（spool/ 里的帧可能已被推理消费删除）",
   "fb.readfail": "目录读取失败",
   "fb.root_hint": "/（选择目录）",
   "fb.dir": "目录",
@@ -570,7 +625,7 @@ button.sm{font-size:12px;padding:3px 10px}
   "cfg.mode_single": "单帧检测（上传一张图，即返即显，可勾选留存证据）",
   "cfg.obj": "obj_thresh",
   "cfg.nms": "nms_thresh",
-  "cfg.note": "写入 m20-ai-detect.env；采集运行中会自动重启生效，未运行则下次开启时生效",
+  "cfg.note": "写入当前采集配置。采集运行时会尝试重启，停止时的改动将在下次启动时生效。",
   "cfg.save": "保存并应用",
   "cam.title": "视频源与采集",
   "cam.note": "每路源写成 <code>名称 = 类型://地址</code>（rtsp / rtmp / http(MJPEG) / device（本地相机）/ file 回放）。改动即写入 env 的 <code>M20AI_SOURCES</code>，采集运行中保存后自动重启生效，未运行则下次开启时生效。<b>本地相机</b>（device://）展开的命令行含上游禁词，需先在 env 里显式设 <code>M20AI_ALLOW_LOCAL_DEVICE=1</code> 才会被接受。",
@@ -578,8 +633,8 @@ button.sm{font-size:12px;padding:3px 10px}
   "cam.add_name_ph": "gate",
   "cam.add_uri": "地址（rtsp:// / rtmp:// / http://…mjpg / device:///dev/video0 / file://…）",
   "cam.add_uri_ph": "rtsp://host:8554/path",
-  "cam.add_fps": "留空 = 用全局速率",
-  "cam.add_fps_ph": "fps 可选",
+  "cam.add_fps": "留空 = 用全局速率（0.2 = 每 5 秒 1 帧）",
+  "cam.add_fps_ph": "如 0.2",
   "cam.add": "添加并应用",
   "cam.scan": "扫描可视频源",
   "cam.scan_hint": "勾选候选源后点「加入所选」。verdict=ok 表示探测到了画面；unresolved 表示连上但需凭据/放行（如本地相机）。",
@@ -611,7 +666,11 @@ button.sm{font-size:12px;padding:3px 10px}
   "cam.vd_refused": "拒绝连接",
   "cam.vd_no_frame": "无画面",
   "cam.vd_unresolved": "待放行",
-  "cam.fps": "抽帧速率（fps，全局默认）",
+  "cam.fps": "抽帧速率（全局默认）",
+  "cam.fps_mode_sec": "每 N 秒 1 帧",
+  "cam.fps_mode_fps": "每秒 N 帧",
+  "cam.fps_hint": "= {fps} fps（约每 {sec} 秒 1 帧）",
+  "cam.fps_bad": "速率需大于 0 且不超过 30 fps",
   "alert.title": "关注目标",
   "alert.labels": "关注目标（英文标签，逗号分隔；留空 = 不保存任何图片）",
   "alert.stats_empty": "今日检出：暂无记录（开启采集并产生检测后，这里会出现可点选的标签）",
@@ -712,7 +771,15 @@ button.sm{font-size:12px;padding:3px 10px}
   "notes.join": "；"
 },
 "en": {
-  "app.sub": "GOS 10.21.31.104:5050 · m20-ai-detect sampler console",
+  "zone.overview": "Overview",
+  "zone.overview_note": "Collector switch and recent detections",
+  "zone.view": "Live view",
+  "zone.view_note": "Camera snapshots and detection timeline",
+  "zone.config": "Configuration",
+  "zone.config_note": "Sources, target labels and detection settings",
+  "zone.logs": "Logs",
+  "zone.logs_note": "Run logs, retention policy and data files",
+  "app.sub_tpl": "controls the {name} sampler",
   "theme.btn": "Theme",
   "theme.title": "Toggle theme",
   "token.need": "Access token required:",
@@ -762,6 +829,16 @@ button.sm{font-size:12px;padding:3px 10px}
   "age.min": "{n}m",
   "age.hour": "{n}h",
   "snap.title": "Camera feed",
+  "snap.mode_label": "Mode:",
+  "snap.mode_stream": "Live stream (continuous, uses bandwidth/CPU)",
+  "snap.mode_snap": "Snapshot refresh (light)",
+  "snap.quality_label": "Quality:",
+  "snap.q_smooth": "Smooth 640×360 · 5 fps",
+  "snap.q_clear": "Clear 960×540 · 8 fps",
+  "snap.streaming": "Streaming",
+  "snap.stream_fail": "Live stream unavailable (backend not restarted, or source unreachable)",
+  "snap.stream_stopped": "Live stream stopped — preview only; the collector keeps sampling to disk",
+  "snap.cost_stream": "Live stream × {n}: one persistent RTSP session per camera plus server-side transcode (≈10–20% of one core), about 1–3 Mbps total. Switch back to Snapshot or press Stop when done",
   "snap.cams_label": "Cameras:",
   "snap.every_label": "Refresh rate:",
   "snap.every_auto": "Adaptive (ring 3s / live grab 10s)",
@@ -822,6 +899,7 @@ button.sm{font-size:12px;padding:3px 10px}
   "fb.refresh": "Refresh",
   "fb.tail_label": "Lines to preview (tail)",
   "fb.img_alt": "Image preview",
+  "fb.img_fail": "Failed to load image (spool/ frames may already be consumed by inference)",
   "fb.readfail": "Failed to read directory",
   "fb.root_hint": "/ (pick a directory)",
   "fb.dir": "dir",
@@ -842,7 +920,7 @@ button.sm{font-size:12px;padding:3px 10px}
   "cfg.mode_single": "Single-frame detection (upload an image; instant result; can be kept as evidence)",
   "cfg.obj": "obj_thresh",
   "cfg.nms": "nms_thresh",
-  "cfg.note": "Writes m20-ai-detect.env; takes effect immediately when the collector is running (it restarts); otherwise applies the next time it starts",
+  "cfg.note": "Saves the collector configuration and attempts a restart if the collector is running. If it is stopped, changes apply at the next start.",
   "cfg.save": "Save & apply",
   "cam.title": "Video sources & capture",
   "cam.note": "Each source is written as <code>name = type://address</code> (rtsp / rtmp / http(MJPEG) / device (local camera) / file playback). Changes are written to the env key <code>M20AI_SOURCES</code>: saved while the collector runs, it restarts automatically; otherwise they apply the next time you start it. <b>Local cameras</b> (device://) expand to a command line containing an upstream forbidden token, so they are only accepted after you explicitly set <code>M20AI_ALLOW_LOCAL_DEVICE=1</code> in the env.",
@@ -850,8 +928,8 @@ button.sm{font-size:12px;padding:3px 10px}
   "cam.add_name_ph": "gate",
   "cam.add_uri": "Address (rtsp:// / rtmp:// / http://…mjpg / device:///dev/video0 / file://…)",
   "cam.add_uri_ph": "rtsp://host:8554/path",
-  "cam.add_fps": "empty = use the global rate",
-  "cam.add_fps_ph": "fps optional",
+  "cam.add_fps": "empty = use the global rate (0.2 = one frame per 5 s)",
+  "cam.add_fps_ph": "e.g. 0.2",
   "cam.add": "Add & apply",
   "cam.scan": "Scan for sources",
   "cam.scan_hint": "Check the candidates you want, then click Add selected. verdict=ok means a frame was grabbed; unresolved means it connected but needs credentials/opt-in (e.g. a local camera).",
@@ -883,7 +961,11 @@ button.sm{font-size:12px;padding:3px 10px}
   "cam.vd_refused": "refused",
   "cam.vd_no_frame": "no frame",
   "cam.vd_unresolved": "needs opt-in",
-  "cam.fps": "Sampling rate (fps, global default)",
+  "cam.fps": "Sampling rate (global default)",
+  "cam.fps_mode_sec": "Every N seconds",
+  "cam.fps_mode_fps": "N frames per second",
+  "cam.fps_hint": "= {fps} fps (about one frame every {sec} s)",
+  "cam.fps_bad": "Rate must be > 0 and ≤ 30 fps",
   "alert.title": "Watch targets",
   "alert.labels": "Watch targets (English labels, comma-separated; empty = save nothing)",
   "alert.stats_empty": "Today's detections: none yet (enable the collector and produce detections to see clickable labels)",
@@ -1044,7 +1126,10 @@ function setFold(card, collapsed, remember){
   }
   if (remember === false) return;
   try { localStorage.setItem(FOLD_KEY + "-" + foldId(card), collapsed ? "1" : "0"); } catch (e) {}
-  if (foldId(card) === "snap"){ collapsed ? snapIdle() : snapSchedule(); }
+  if (foldId(card) === "snap"){
+    if (collapsed){ snapIdle(); snapStreamStop(); }
+    else { snapSchedule(); snapStreamApply(); }
+  }
 }
 function initFolds(){
   document.querySelectorAll(".card[data-fold]").forEach(function(card){
@@ -1081,6 +1166,7 @@ function setLang(l){
   LANG = (l === "en") ? "en" : "zh";
   try { localStorage.setItem(LANG_KEY, LANG); } catch (e) {}
   applyI18n();
+  applyAppTitle(APP_NAME, APP_SUB);   /* 副标题里的“控制 … 采样服务”跟着语言变 */
   refreshAll();
 }
 /* 初始化延后到脚本末尾（snap 状态变量赋值之后）——见文件底部 bootstrap */
@@ -1094,6 +1180,13 @@ function api(path, opts){
     if (r.status === 401){
       document.getElementById("tokenbar").style.display = "flex";
       throw new Error(t("token.bad"));
+    }
+    if (!r.ok){
+      /* 400/500/503 必须 reject：否则调用方会把错误响应当成功显示
+         （2026-12-05 实测：sudoers 不匹配导致 svc-start 失败，界面却显示“已执行 start”） */
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        throw new Error((d && (d.error || d.detail)) || ("HTTP " + r.status));
+      });
     }
     return r.json();
   });
@@ -1170,11 +1263,17 @@ function svc(action){
   jpost("/api/service", {action: action}).then(function(d){
     statusLine("svc-status", d.detail || t("svc.done", {action: action}), true);
     loadStatus();
-  }).catch(function(e){ statusLine("svc-status", String(e), false); });
+  }).catch(function(e){ statusLine("svc-status", (e && e.message) || String(e), false); });
 }
 
 /* ---------- 配置 ---------- */
 var CFG = null;
+var APP_NAME = "";
+var APP_SUB = "";
+/* 板块标签页：只让「当前板块」的轮询与拉流工作，其余一律不请求 */
+var TAB_KEY = "m20ai-tab";
+var TAB_ORDER = ["overview", "view", "config", "logs"];
+var CURRENT_TAB = "overview";
 function loadConfig(){
   api("/api/config").then(function(d){
     CFG = d;
@@ -1197,7 +1296,8 @@ function loadConfig(){
     el("obj-v").textContent = el("obj").value;
     el("nms").value = d.effective.params.nms_thresh != null ? d.effective.params.nms_thresh : 0.45;
     el("nms-v").textContent = el("nms").value;
-    el("fps").value = d.effective.fps;
+    fpsShow(d.effective.fps);
+    applyAppTitle(d.effective.platform_name, d.effective.console_sub);
     var names = d.effective.cameras.map(function(c){ return c.name; });
     snapFillCams(names);
     el("labels").value = d.effective.alert_labels.join(",");
@@ -1212,6 +1312,68 @@ function collectParams(){
   p.obj_thresh = parseFloat(el("obj").value);
   p.nms_thresh = parseFloat(el("nms").value);
   return JSON.stringify(p);
+}
+/* ---------- 板块标签页（overview / view / config / logs） ---------- */
+function showTab(name, focus){
+  if (TAB_ORDER.indexOf(name) < 0) name = TAB_ORDER[0];
+  CURRENT_TAB = name;
+  Array.prototype.forEach.call(document.querySelectorAll(".zone[data-zone]"), function(z){
+    z.hidden = (z.getAttribute("data-zone") !== name);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(b){
+    var on = (b.getAttribute("data-tab") === name);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  });
+  try { localStorage.setItem(TAB_KEY, name); } catch (e) {}
+  /* 切走「在线查看」必须断流，否则后台一直占带宽与 CPU */
+  if (name === "view"){ snapSchedule(); snapStreamApply(); }
+  else { snapStreamStop(); }
+  /* 只刷新当前板块，隐藏板块的定时器不再白请求 */
+  if (name === "overview" && !isFolded("recent")) loadRecent();
+  if (name === "view" && !isFolded("tl")) loadTimeline();
+  if (name === "logs" && el("auto-refresh") && el("auto-refresh").checked) loadLogs();
+}
+function initTabs(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  if (!tabs.length) return;
+  var saved = null;
+  try { saved = localStorage.getItem(TAB_KEY); } catch (e) {}
+  tabs.forEach(function(b){
+    b.onclick = function(){ showTab(b.getAttribute("data-tab")); };
+    b.onkeydown = function(ev){
+      var i = TAB_ORDER.indexOf(b.getAttribute("data-tab"));
+      var n = TAB_ORDER.length, j;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown") j = (i + 1) % n;
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") j = (i - 1 + n) % n;
+      else if (ev.key === "Home") j = 0;
+      else if (ev.key === "End") j = n - 1;
+      else return;
+      ev.preventDefault();
+      showTab(TAB_ORDER[j], true);
+    };
+  });
+  showTab(TAB_ORDER.indexOf(saved) >= 0 ? saved : TAB_ORDER[0]);
+}
+
+/* ---------- 页面标题（M20AI_PLATFORM_NAME；只影响显示，不改采集/检测） ---------- */
+function applyAppTitle(name, sub){
+  APP_NAME = (name || "").trim();
+  APP_SUB = (sub || "").trim();
+  var disp = APP_NAME || "m20-ai-console";
+  var h = el("app-title"), s = el("app-sub");
+  if (h) h.textContent = disp;
+  if (s){
+    if (APP_SUB){
+      s.textContent = APP_SUB;
+    } else {
+      var host = (location.host || "").trim();
+      s.textContent = (host ? host + " · " : "") +
+                      t("app.sub_tpl", {name: APP_NAME || "m20-ai-detect"});
+    }
+  }
+  document.title = disp;
 }
 function saveConfig(){
   var updates = {M20AI_CAP_ID: el("cap").value, M20AI_PARAMS_JSON: collectParams()};
@@ -1300,8 +1462,50 @@ function removeSource(name){
     afterSourceChange(d, t("cam.removed", {name: name}));
   }).catch(sourceFail);
 }
+/* ---------- 抽帧速率：双模式（每秒 N 帧 / 每 N 秒 1 帧） ---------- */
+var FPS_MODE_KEY = "m20ai-fps-mode";
+var FPS_MODE = "sec";
+function trimNum(v){
+  var s = Number(v).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  return s;
+}
+function fpsValue(){
+  var raw = parseFloat(el("fps").value);
+  if (!isFinite(raw) || raw <= 0) return null;
+  var f = (FPS_MODE === "sec") ? (1 / raw) : raw;
+  return (f > 0 && f <= 30) ? f : null;
+}
+function fpsHint(){
+  var hint = el("fps-hint");
+  if (!hint) return;
+  var f = fpsValue();
+  if (!f){ hint.textContent = t("cam.fps_bad"); return; }
+  hint.textContent = t("cam.fps_hint", {fps: trimNum(f), sec: trimNum(1 / f)});
+}
+function fpsShow(f){
+  f = parseFloat(f);
+  if (!isFinite(f) || f <= 0) return;
+  el("fps").value = (FPS_MODE === "sec") ? trimNum(1 / f) : trimNum(f);
+  fpsHint();
+}
+function fpsModeInit(){
+  var m = null;
+  try { m = localStorage.getItem(FPS_MODE_KEY); } catch (e) {}
+  FPS_MODE = (m === "fps" || m === "sec") ? m : "sec";
+  if (el("fps-mode")) el("fps-mode").value = FPS_MODE;
+  fpsHint();
+}
+function fpsModeChange(){
+  var cur = fpsValue();
+  FPS_MODE = el("fps-mode").value === "fps" ? "fps" : "sec";
+  try { localStorage.setItem(FPS_MODE_KEY, FPS_MODE); } catch (e) {}
+  if (cur) el("fps").value = (FPS_MODE === "sec") ? trimNum(1 / cur) : trimNum(cur);
+  fpsHint();
+}
 function saveGlobalFps(){
-  jpost("/api/config", {updates: {M20AI_FPS: el("fps").value}}).then(function(d){
+  var f = fpsValue();
+  if (!f){ statusLine("cam-status", t("cam.fps_bad"), false); return; }
+  jpost("/api/config", {updates: {M20AI_FPS: trimNum(f)}}).then(function(d){
     var detail = ((d && d.detail) || "").replace(/^(已写入 env|Saved to env)/, "");
     statusLine("cam-status", t("cam.fps_saved") + detail, true);
     loadConfig(); loadStatus();
@@ -1842,9 +2046,12 @@ function fbOpen(path, size){
   var img = document.getElementById("fb-img"), wrap = document.getElementById("fb-imgwrap");
   var pre = document.getElementById("fb-preview");
   if (ext === "jpg" || ext === "jpeg" || ext === "png" || ext === "gif") {
+    /* spool/ 是待推理队列，文件随时可能被消费删除 → 加载失败要明确说出来，
+       而不是留一个裂图让人以为“查看不了” */
+    img.onload = function(){ fbStatus(path + " · " + fbSize(size), false); };
+    img.onerror = function(){ fbStatus(t("fb.img_fail"), true); };
     img.src = fbURL("/api/file?path=" + encodeURIComponent(path));
     wrap.style.display = "flex"; pre.style.display = "none";
-    fbStatus(path + " · " + fbSize(size), false);
     return;
   }
   wrap.style.display = "none";
@@ -1888,6 +2095,7 @@ function snapFillCams(names){
   SNAP_SEL = stored.filter(function(n){ return SNAP_CAMS_ALL.indexOf(n) >= 0; });
   renderSnapChips();
   renderSnapGrid(true);
+  if (SNAP_MODE === "stream") snapStreamApply();   /* grid 重建后要重新接流 */
   if (!SNAP_SEL.length && SNAP_CAMS_ALL.length){
     statusLine("snap-status", t("snap.no_cam"), true);
   }
@@ -1917,6 +2125,7 @@ function snapToggleCam(n){
     statusLine("snap-status", t("snap.no_cam"), true);
     return;
   }
+  if (SNAP_MODE === "stream"){ snapStreamApply(); return; }
   snapLoad(true);
   snapSchedule();
 }
@@ -1979,6 +2188,7 @@ function snapDelay(){
   return (SNAP_LAST_SOURCE === "live") ? SNAP_LIVE_MS : SNAP_RING_MS;
 }
 function snapAutoDue(){
+  if (SNAP_MODE === "stream") return false;              /* 实时流模式不走单帧轮询 */
   if (!SNAP_SEL.length) return false;                    /* 一台都没选：不拉流 */
   if (SNAP_EVERY === "0") return false;                  /* 用户选「关闭（仅手动）」 */
   if (document.hidden || isFolded("snap")) return false;  /* 后台 / 折叠：完全不拉 */
@@ -2017,6 +2227,7 @@ function snapTag(text, cls){
 }
 
 function snapLoad(force){
+  if (SNAP_MODE === "stream"){ snapStreamApply(); return; }   /* 「立即刷新」= 重连流 */
   try { snapLoadInner(force); } catch (e) { SNAP_ROUND_ACTIVE = false; }
 }
 function snapLoadInner(force){
@@ -2126,8 +2337,14 @@ function snapAggregate(){
     statusLine("snap-status", t("snap.ring_msg", {age: humanAge((st0.age || 0) * 1000)}), true);
   }
 }
-/* 一键停止拉流：把频率切到「关闭（仅手动）」；「立即刷新」仍可按需取帧 */
+/* 一键停止拉流：实时流模式断开所有流；单帧模式把频率切到「关闭（仅手动）」 */
 function stopSnap(){
+  if (SNAP_MODE === "stream"){
+    snapStreamStop();
+    snapTag(t("snap.paused"), "");
+    statusLine("snap-status", t("snap.stream_stopped"), true);
+    return;
+  }
   var sel = el("snap-every");
   if (sel) sel.value = "0";
   SNAP_EVERY = "0";
@@ -2137,9 +2354,103 @@ function stopSnap(){
   statusLine("snap-status", t("snap.stopped"), true);
 }
 
+/* ---------- 实时流（服务端 RTSP → MJPEG；浏览器原生 <img> 即可持续出画） ---------- */
+var SNAP_MODE_KEY = "m20ai-snap-mode";
+var SNAP_Q_KEY = "m20ai-snap-quality";
+var SNAP_MODE = "stream";
+var SNAP_STREAM = {w: 640, fps: 5};
+function applySnapQuality(v){
+  var p = String(v || "640x5").split("x");
+  var w = parseInt(p[0], 10), f = parseFloat(p[1]);
+  SNAP_STREAM = {
+    w: (isFinite(w) && w > 0) ? w : 640,
+    fps: (isFinite(f) && f > 0) ? f : 5
+  };
+}
+function snapStreamUrl(cam){
+  return "/api/stream?cam=" + encodeURIComponent(cam) +
+         "&w=" + SNAP_STREAM.w + "&fps=" + SNAP_STREAM.fps;
+}
+/* 只在「看得见」时才建流：页面在前台、卡片未折叠、至少选了一路 */
+function snapStreamApply(){
+  if (SNAP_MODE !== "stream") return;
+  var active = !document.hidden && !isFolded("snap") && SNAP_SEL.length > 0 &&
+               CURRENT_TAB === "view";
+  SNAP_SEL.forEach(function(cam){
+    var img = el("snapimg-" + cam);
+    if (!img || !active) return;
+    if (img.dataset.streaming !== "1"){
+      /* 首帧到达 → 实时流中；请求失败（旧后端没有 /api/stream、上游不通）→ 明确报错，
+         而不是让卡片一直停在“加载中…” */
+      img.onload = function(){ snapTag(t("snap.streaming"), "ok"); };
+      img.onerror = function(){ snapTag(t("snap.stream_fail"), "err"); };
+      img.src = snapStreamUrl(cam);
+      img.style.display = "block";
+      img.dataset.streaming = "1";
+    }
+  });
+}
+function snapStreamStop(){
+  SNAP_SEL.forEach(function(cam){
+    var img = el("snapimg-" + cam);
+    if (!img || img.dataset.streaming !== "1") return;
+    img.onload = img.onerror = null;   /* 断开时不残留回调，避免误设状态文字 */
+    img.removeAttribute("src");        /* 浏览器据此关闭连接，服务端随即杀掉 ffmpeg */
+    img.style.display = "none";
+    img.dataset.streaming = "0";
+  });
+}
+function snapModeUI(){
+  var isStream = (SNAP_MODE === "stream");
+  ["snap-q-label", "snap-quality"].forEach(function(id){
+    var x = el(id); if (x) x.style.display = isStream ? "" : "none";
+  });
+  ["snap-every-label", "snap-every"].forEach(function(id){
+    var x = el(id); if (x) x.style.display = isStream ? "none" : "";
+  });
+}
+function snapModeInit(){
+  var m = null, q = null;
+  try { m = localStorage.getItem(SNAP_MODE_KEY); q = localStorage.getItem(SNAP_Q_KEY); } catch (e) {}
+  SNAP_MODE = (m === "snapshot" || m === "stream") ? m : "stream";
+  applySnapQuality(q || "640x5");
+  if (el("snap-mode")) el("snap-mode").value = SNAP_MODE;
+  if (el("snap-quality")) el("snap-quality").value = (q === "960x8") ? "960x8" : "640x5";
+  snapModeUI();
+  if (SNAP_MODE === "stream") snapStreamApply();
+}
+function snapQualityChange(){
+  var v = el("snap-quality").value;
+  try { localStorage.setItem(SNAP_Q_KEY, v); } catch (e) {}
+  applySnapQuality(v);
+  snapStreamStop();       /* 换画质必须重建，否则仍按旧参数出画 */
+  snapStreamApply();
+}
+function snapModeChange(){
+  SNAP_MODE = (el("snap-mode").value === "snapshot") ? "snapshot" : "stream";
+  try { localStorage.setItem(SNAP_MODE_KEY, SNAP_MODE); } catch (e) {}
+  snapModeUI();
+  snapIdle();
+  if (SNAP_MODE === "stream"){
+    snapStreamStop();
+    renderSnapGrid(true);
+    snapStreamApply();
+    snapTag(t("snap.streaming"), "ok");
+    if (SNAP_SEL.length) statusLine("snap-status", t("snap.cost_stream", {n: SNAP_SEL.length}), true);
+  } else {
+    snapStreamStop();
+    renderSnapGrid(true);
+    snapSchedule();
+    snapLoad(true);
+  }
+}
+
 /* 切走标签页时 snapSchedule 会停表（省资源），切回来必须显式唤醒——
    否则递归 setTimeout 链断了，画面会永久定格（2026-10-18 实测 bug）。 */
-document.addEventListener("visibilitychange", function(){ if (!document.hidden) snapSchedule(); });
+document.addEventListener("visibilitychange", function(){
+  if (document.hidden) snapStreamStop();          /* 切后台：立刻断流，不再占带宽 */
+  else { snapSchedule(); snapStreamApply(); }
+});
 window.addEventListener("focus", function(){ snapSchedule(); });
 window.addEventListener("pageshow", function(){ snapSchedule(); });
 
@@ -2147,12 +2458,15 @@ window.addEventListener("pageshow", function(){ snapSchedule(); });
 snapEveryInit();
 initFolds();
 applyI18n();
+fpsModeInit();
+snapModeInit();
+initTabs();
 
 function refreshAll(){ loadStatus(); loadConfig(); loadSources(); loadRetention(); loadLogs(); loadRecent(); loadTimeline(); fbLoad(); snapLoad(); }
 refreshAll();
-setInterval(function(){ loadStatus(); if (!isFolded("recent")) loadRecent(); }, 5000);
-setInterval(function(){ if (!document.hidden && !isFolded("tl")) loadTimeline(); }, 15000);
-setInterval(function(){ if (!isFolded("log") && el("auto-refresh").checked) loadLogs(); }, 4000);
+setInterval(function(){ loadStatus(); if (CURRENT_TAB === "overview" && !isFolded("recent")) loadRecent(); }, 5000);
+setInterval(function(){ if (CURRENT_TAB === "view" && !document.hidden && !isFolded("tl")) loadTimeline(); }, 15000);
+setInterval(function(){ if (CURRENT_TAB === "logs" && !isFolded("log") && el("auto-refresh").checked) loadLogs(); }, 4000);
 /* 相机画面：节奏由 snapSchedule() 自适应管理（不再固定 3s）——折叠/后台/用户关掉自动
    刷新 = 完全不拉流；live 来源放慢到 10s；连续失败退避到 60s 探测（ADR-012）。 */
 snapSchedule();

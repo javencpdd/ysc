@@ -44,6 +44,16 @@ say()  { printf "\033[36m[deploy]\033[0m %s\n" "$*"; }
 warn() { printf "\033[33m[deploy][warn]\033[0m %s\n" "$*" >&2; }
 die()  { printf "\033[31m[deploy][fail]\033[0m %s\n" "$*" >&2; exit 1; }
 
+# 在目标项目目录运行。唯一后缀避免同一秒生成的配置快照互相覆盖。
+snapshot_env() {
+    local env_file=$1 snapshot
+    snapshot=$(mktemp -- "backup/${env_file##*/}.bak-$(date +%Y%m%d-%H%M%S)-XXXXXXXX") || return 1
+    if ! cp --preserve=timestamps -- "$env_file" "$snapshot"; then
+        rm -f -- "$snapshot"
+        return 1
+    fi
+}
+
 usage() { sed -n '3,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 
 # Git Bash 的 python3 可能指向 Windows 应用执行别名，检查实际能否运行 Python。
@@ -237,12 +247,14 @@ TS="$(date +%Y%m%d-%H%M%S)"
 code_items=(src webconsole deploy tests docs Makefile pyproject.toml README.md MIGRATION.md USAGE.md .env.example .gitattributes .gitignore)
 ssh "$HOST" "set -e
   if [ -d $REMOTE_DIR ] && [ -z \"\$(find $REMOTE_DIR/src -maxdepth 2 -name __init__.py -print -quit 2>/dev/null)\" ] &&
-     [ -n \"\$(find $REMOTE_DIR -mindepth 1 -maxdepth 1 ! -name .backup -print -quit)\" ]; then
+     [ -n \"\$(find $REMOTE_DIR -mindepth 1 -maxdepth 1 ! -name .backup ! -name backup -print -quit)\" ]; then
     echo '目标目录非空且不是现有 AI Detect 工程。请核对 DEPLOY_DIR。' >&2
     exit 1
   fi
   mkdir -p $REMOTE_DIR/.backup
   cd $REMOTE_DIR
+  install -d -m 0700 -- backup
+  $(declare -f snapshot_env)
   if [ -d src ]; then
     set --
     for item in ${code_items[*]}; do
@@ -251,12 +263,14 @@ ssh "$HOST" "set -e
     tar --exclude=deploy/site.env --exclude=__pycache__ -czf .backup/.code-$TS.tar.gz.tmp -- \"\$@\"
     mv -- .backup/.code-$TS.tar.gz.tmp .backup/code-$TS.tar.gz
   fi
-  for e in $REMOTE_DIR/*-ai-detect.env $REMOTE_DIR/*-ai-console.env; do
-    [[ -f \"\$e\" ]] && cp -a \"\$e\" \"\$e.bak-\$(date +%Y%m%d-%H%M%S)\" 2>/dev/null || true
+  for e in *-ai-detect.env *-ai-console.env; do
+    if [ -f \"\$e\" ]; then
+      snapshot_env \"\$e\"
+    fi
   done
   ls -1t $REMOTE_DIR/.backup/ | head -8
 "
-say "  备份位于远端 $REMOTE_DIR/.backup/（保留策略：手动清理，建议每月一次）"
+say "  代码归档保存在 $REMOTE_DIR/.backup/，配置备份保存在 $REMOTE_DIR/backup/"
 
 # ---- 4. 同步代码 ----------------------------------------------------------
 say "4/6 同步 -> $HOST:$REMOTE_DIR"
@@ -277,6 +291,7 @@ if command -v rsync >/dev/null 2>&1; then
         --exclude 'results' --exclude 'alerts' --exclude 'saved' \
         --exclude 'log' --exclude 'tmp' \
         --exclude '*-ai-detect.env' --exclude '*-ai-console.env' --exclude '.backup' \
+        --exclude '/backup/' --exclude '/*.env.bak-*' \
         ./ "$HOST:$REMOTE_DIR/"
 else
     # 开发机无 rsync（Windows Git Bash 常见）：tar over ssh 降级。
@@ -332,9 +347,16 @@ if [[ -f "$SITE_ENV" ]]; then
         rf="$REMOTE_DIR/$APP_ID-ai-$kind.env"
         if ssh -q "$HOST" "test -f $rf" 2>/dev/null; then
             if [[ "$WITH_ENV" == "1" ]]; then
-                ssh -q "$HOST" "cp -a $rf $rf.bak-\$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
-                ssh -q "$HOST" "umask 077; cat > $rf && chmod 600 $rf" < "$render_dir/$kind.env"
-                say "  已按 site.env 覆盖 $kind env（旧文件已备份为 *.bak-时间戳）"
+                ssh -q "$HOST" "set -e
+                  cd $REMOTE_DIR
+                  $(declare -f snapshot_env)
+                  staged=\$(mktemp -- $rf.tmp.XXXXXXXX)
+                  trap 'rm -f -- \"\$staged\"' EXIT
+                  cat > \"\$staged\"
+                  snapshot_env $rf
+                  mv -fT -- \"\$staged\" $rf
+                " < "$render_dir/$kind.env"
+                say "  已按 site.env 覆盖 $kind env，旧配置已存入 $REMOTE_DIR/backup/"
             else
                 say "  保留远端 $kind env（如需用 site.env 覆盖：--with-env）"
             fi

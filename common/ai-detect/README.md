@@ -222,7 +222,7 @@ main（稳定，随时可部署）
 
 ### 3.3 远端与本地的对应关系
 
-远端 `~/.backup/` 由 `install.sh` 每次部署前自动打 tar（代码 + env），本地 Git 管历史，**两层互补**：Git 管"哪个版本"，`.backup` 管"部署前一刻的现场"。
+远端代码归档保存在 `.backup/code-*.tar.gz`，现有配置在执行 `deploy/install.sh` 更新时备份到 `backup/*.env.bak-*`。使用 `--with-env` 覆盖远端配置时，写入前会再保存一份旧配置。网页保存会直接更新当前 env。
 
 ---
 
@@ -351,7 +351,7 @@ unit / env / helper / sudoers / logrotate 的名字全部由 **`app_id`** 派生
 | 场景 | 做法 |
 |---|---|
 | 老部署继续跑 | 什么都不用做——env 文件名前缀即身份反查依据 |
-| 新机器装 Lite3 / IPC / UGV | `deploy/site.env` 写 `APP_ID=lite3`，按平台 `cat deploy/profiles/lite3-single.env >> <app_id>-ai-detect.env`，再走 `bootstrap.sh` |
+| 新机器装 Lite3 / IPC / UGV | 在 `deploy/site.env` 填身份、目标机和视频源，按 [迁移说明](MIGRATION.md) 同步并安装服务 |
 | 老机器改名（不重装） | `bash deploy/migrate-rename.sh --to lite3`（dry-run）→ `--apply` 装入新身份 → `--switch` 停旧起新 → `--purge-legacy` 清理残留 |
 | 换部署路径（不改名） | `site.env` 的 `DEPLOY_DIR` + `bootstrap.sh`（路径同样是配置项，不写死在 unit 里） |
 

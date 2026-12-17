@@ -19,15 +19,20 @@
 
 ## 2. 开发机打包并上传
 
-用 Git Bash 进入本地 `lite3/yolo8` 工程根目录，执行以下命令。
+用 Git Bash 进入本地 `lite3/yolo8` 工程根目录。迁移包保存在项目的 `dist/` 中。
 
 ```bash
-bundle_dir=$(mktemp -d) &&
-  SRC="$PWD" bash deploy/make-migration-bundle.sh "$bundle_dir" &&
-  scp "$bundle_dir"/yolo8-migration-*.tgz ysc@192.168.1.103:/tmp/lite3-yolo8-migration.tgz
+mkdir -p dist &&
+  SRC="$PWD" bash deploy/make-migration-bundle.sh "$PWD/dist"
 ```
 
-已有迁移包时，上传到 103 的 `/tmp/lite3-yolo8-migration.tgz` 即可。打包清单见第 8 节。
+把下列命令中的文件名换成脚本本次输出的文件名，再上传到 103。
+
+```bash
+scp 'dist/yolo8-migration-YYYYMMDD-HHMMSS.tgz' ysc@192.168.1.103:/tmp/lite3-yolo8-migration.tgz
+```
+
+已有迁移包时可以直接上传。打包清单见第 8 节。
 
 ## 3. 登录 103 并检查环境
 
@@ -173,8 +178,9 @@ bash /home/test/yolo8/deploy/make-migration-bundle.sh /tmp
 ## 11. 包校验
 
 ```bash
-tar tzf yolo8-migration-*.tar.gz | wc -l                       # 条目数
-tar tzf yolo8-migration-*.tar.gz | grep -cE 'backup-|\.bak-|__pycache__|amd\.engine|/logs/|/pic/|exports/|uploads/'   # 必须 0
+bundle='dist/yolo8-migration-YYYYMMDD-HHMMSS.tgz'               # 替换成本次文件名
+tar tzf "$bundle" | wc -l                                     # 条目数
+tar tzf "$bundle" | grep -cE 'backup-|\.bak-|__pycache__|amd\.engine|/logs/|/pic/|exports/|uploads/'   # 必须 0
 grep -rc 'jack1[4]19\|1761f47[d]560a' . 2>/dev/null | grep -v ':0'   # 必须为空
 ```
 

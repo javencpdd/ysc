@@ -68,21 +68,16 @@ say "目录骨架：spool/ raw/ results/ alerts/ log/ tmp/"
 
 # ---- 3. 配置文件（不覆盖已有） -------------------------------------------
 if [[ ! -f "$ENV_FILE" ]]; then
-    profile=()
-    if [[ $APP_ID == lite3 ]]; then profile=(--site "$BASE/deploy/profiles/lite3-single.env"); fi
-    (umask 077; python3 "$BASE/deploy/render_env.py" --site "" "${profile[@]}" \
+    profile=""
+    if [[ $APP_ID == lite3 ]]; then profile="$BASE/deploy/profiles/lite3-single.env"; fi
+    (umask 077; python3 "$BASE/deploy/render_env.py" --site "$profile" \
         --kind detect --app-id "$APP_ID" --base-dir "$BASE" --out "$ENV_FILE")
-    say "已生成 $ENV_FILE（权限 600）；请 review 后再启动"
-    # 新平台不要用这份"参考部署"默认值硬跑：按平台挑一个 profile 追加进去
-    # （同名键后者覆盖前者），至少改掉 M20AI_SOURCES 的相机地址。
-    avail_profiles=()
-    for p in "$BASE"/deploy/profiles/*.env; do
-        [[ -f "$p" ]] && avail_profiles+=("$(basename "$p")")
-    done
-    if [[ ${#avail_profiles[@]} -gt 0 ]]; then
-        say "  可用平台 profile：${avail_profiles[*]}"
-        say "  追加示例：cat deploy/profiles/lite3-single.env >> $ENV_FILE"
+    if [[ -n "$profile" ]]; then
+        say "已按 ${profile##*/} 生成 $ENV_FILE（权限 600）"
+    else
+        say "已按默认值生成 $ENV_FILE（权限 600）"
     fi
+    say "核对视频源后再开启采集。常规部署的配置入口是开发机上的 deploy/site.env。"
 else
     say "$ENV_FILE 已存在，跳过（保留你的修改）"
 fi

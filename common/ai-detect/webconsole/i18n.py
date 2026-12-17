@@ -38,6 +38,15 @@ MSG: Dict[str, Tuple[str, str]] = {
     "err.no_frame": ("缺少 frame 参数", "Missing the frame parameter"),
     "err.query_fail": ("查询失败", "Query failed"),
     "err.snap_fail": ("抓帧失败", "Snapshot failed"),
+    "err.stream_cam": ("实时流需要指定 cam 参数", "Live stream needs a cam parameter"),
+    "err.stream_busy": (
+        "实时流并发已达上限（最多 2 路），请先关闭其它实时流",
+        "Live-stream limit reached (2 max); close another stream first",
+    ),
+    "err.stream_fail": (
+        "实时流启动失败（取不到首帧）",
+        "Live stream failed to start (no first frame)",
+    ),
     "err.body_json": ("请求体必须是 JSON object", "Request body must be a JSON object"),
     "err.updates_obj": ("updates 必须是非空 object", "updates must be a non-empty object"),
     "err.m20ai_only": ("只允许 M20AI_* 键", "Only M20AI_* keys are allowed"),

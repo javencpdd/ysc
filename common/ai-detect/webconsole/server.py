@@ -32,6 +32,7 @@ import base64
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -702,19 +703,22 @@ def _saved_gallery(
             continue
         d = os.path.join(saved_root, cname)
         try:
-            names = os.listdir(d)
+            # 递归一层日期目录（saved/<cam>/<YYYY-MM-DD>/），同时兼容旧的平铺文件
+            for dirpath, _dirs, names in os.walk(d):
+                for name in names:
+                    if not name.endswith(".jpg"):
+                        continue
+                    jpg = os.path.join(dirpath, name)
+                    try:
+                        mtime = os.stat(jpg).st_mtime
+                    except OSError:
+                        continue
+                    stem = name[:-4]
+                    entries.append(
+                        (mtime, cname, stem, jpg, os.path.join(dirpath, stem + ".json"))
+                    )
         except OSError:
             continue
-        for name in names:
-            if not name.endswith(".jpg"):
-                continue
-            jpg = os.path.join(d, name)
-            try:
-                mtime = os.stat(jpg).st_mtime
-            except OSError:
-                continue
-            stem = name[:-4]
-            entries.append((mtime, cname, stem, jpg, os.path.join(d, stem + ".json")))
     cams_present = sorted({e[1] for e in entries})
     total = len(entries)
     if cam:
@@ -764,6 +768,37 @@ def _saved_gallery(
 
 
 # ---------------------------------------------------------------- 响应详情
+def _stem_day(stem: str) -> str:
+    """从帧名里的 ``YYYYMMDD_HHMMSS`` 取出 ``YYYY-MM-DD``；不匹配返回空串。"""
+    m = re.search(r"(\d{8})_\d{6}", stem or "")
+    if not m:
+        return ""
+    d = m.group(1)
+    return "%s-%s-%s" % (d[:4], d[4:6], d[6:])
+
+
+def _find_under(root: str, name: str, day: str = "") -> Optional[str]:
+    """在 root 下定位 name：先平铺，再 ``<day>/``，最后递归兜底。
+
+    raw/ 与 saved/ 从 2026-12-05 起按天分目录（``raw/<cam>/<YYYY-MM-DD>/``），
+    这里同时兼容旧部署留下的平铺文件，老数据不需要迁移。
+    """
+    flat = os.path.join(root, name)
+    if os.path.isfile(flat):
+        return flat
+    if day:
+        cand = os.path.join(root, day, name)
+        if os.path.isfile(cand):
+            return cand
+    try:
+        for dirpath, _dirs, files in os.walk(root):
+            if name in files:
+                return os.path.join(dirpath, name)
+    except OSError:
+        pass
+    return None
+
+
 def _response_detail(
     cfg: ConsoleConfig, frame: str, cam: str, redetect: bool
 ) -> Dict[str, Any]:
@@ -780,8 +815,8 @@ def _response_detail(
     stem = os.path.splitext(frame)[0]
     base = cfg.base_dir
 
-    jpath = os.path.join(base, "saved", cam, stem + ".json")
-    if os.path.exists(jpath):
+    jpath = _find_under(os.path.join(base, "saved", cam), stem + ".json", _stem_day(stem))
+    if jpath:
         try:
             with open(jpath, encoding="utf-8") as fh:
                 doc = json.load(fh)
@@ -813,15 +848,16 @@ def _response_detail(
             "error": "该帧未留存响应（SAVE_MODE 未触发或已被清理）；可点「重新检测」用原帧重调",
         }
 
-    raw_path = os.path.join(base, "raw", cam, frame)
+    raw_path = _find_under(os.path.join(base, "raw", cam), frame, _stem_day(stem))
     try:
-        with open(raw_path, "rb") as fh:
+        with open(raw_path or "", "rb") as fh:
             jpeg = fh.read()
     except OSError:
         return {
             "ok": False,
             "saved": False,
-            "error": "原帧不在 raw/ 环形缓冲（已被覆盖或路径不存在）：%s" % raw_path,
+            "error": "原帧不在 raw/ 环形缓冲（已被覆盖或路径不存在）：raw/%s/%s"
+            % (cam, frame),
         }
     try:
         scfg = cfg.sampler_cfg
@@ -947,6 +983,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._get_recent()
             if path == "/api/snapshot":
                 return self._get_snapshot()
+            if path == "/api/stream":
+                return self._get_stream()
             if path == "/api/saved/img":
                 return self._get_saved_img()
             if path == "/api/saved":
@@ -1020,12 +1058,19 @@ class Handler(BaseHTTPRequestHandler):
         cfg: ConsoleConfig = self.server.cfg  # type: ignore[attr-defined]
         env = envfile.read_env(cfg.env_file)
         scfg = cfg.sampler_cfg
+        ident = cfg.identity
         caps, cap_err = _capabilities(scfg)
         self._send_json(
             {
                 "ok": True,
                 "env": _redact(env),
                 "effective": {
+                    # 页面顶栏：显式 M20AI_PLATFORM_NAME > profile 兜底 > app_id
+                    "platform_name": ident.platform_name,
+                    "display": ident.display,
+                    "profile": scfg.profile,
+                    # 顶栏副标题：显式 M20AI_CONSOLE_SUB 优先，留空则由前端自动生成
+                    "console_sub": (env.get("M20AI_CONSOLE_SUB") or "").strip(),
                     "cap_id": scfg.cap_id,
                     "cameras": [
                         {"name": c.name, "src": c.src} for c in scfg.cameras
@@ -1114,7 +1159,13 @@ class Handler(BaseHTTPRequestHandler):
         if not _safe_component(cam) or not _safe_component(frame):
             return self._err(400, self._t("err.illegal_char"))
         stem = os.path.splitext(frame)[0]
-        path = os.path.join(cfg.sampler_cfg.base_dir, "saved", cam, stem + ".jpg")
+        path = _find_under(
+            os.path.join(cfg.sampler_cfg.base_dir, "saved", cam),
+            stem + ".jpg",
+            _stem_day(stem),
+        )
+        if not path:
+            return self._err(404, self._t("err.img_gone"))
         try:
             with open(path, "rb") as fh:
                 data = fh.read()
@@ -1226,6 +1277,99 @@ class Handler(BaseHTTPRequestHandler):
                 msg = out.get("error") or ""
             return self._err(code, msg or self._t("err.snap_fail"))
         self._send_json(out)
+
+    def _get_stream(self) -> None:
+        """相机画面 · 实时流（MJPEG over HTTP）。
+
+        浏览器不能直接播 RTSP，因此由服务端拉流并转成
+        ``multipart/x-mixed-replace``：``<img src="/api/stream?cam=x">`` 就能连续出画。
+        每路一个常驻 ffmpeg + 一个 HTTP 连接，并发上限 2 路（目标机还要跑导航）。
+        """
+        import subprocess
+
+        from ai_detect.capture import build_stream_cmd
+
+        cfg: ConsoleConfig = self.server.cfg  # type: ignore[attr-defined]
+        cam_name = (self._query().get("cam") or "").strip()
+        cams = {c.name: c for c in cfg.sampler_cfg.enabled_cameras}
+        if not cam_name or cam_name not in cams:
+            return self._err(400, self._t("err.stream_cam"))
+        try:
+            fps = float(self._query().get("fps") or 5)
+            width = int(self._query().get("w") or 640)
+        except ValueError:
+            fps, width = 5.0, 640
+        fps = min(max(fps, 1.0), 15.0)
+        width = min(max(width, 320), 1280)
+
+        slots = self.server.stream_slots  # type: ignore[attr-defined]
+        if not slots.acquire(blocking=False):
+            return self._err(503, self._t("err.stream_busy"))
+        proc = None
+        try:
+            cmd = build_stream_cmd(cams[cam_name], cfg.sampler_cfg, fps=fps, width=width)
+            try:
+                proc = subprocess.Popen(
+                    cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0
+                )
+            except OSError:
+                return self._err(503, self._t("err.stream_fail"))
+
+            buf = bytearray()
+
+            def next_frame() -> Optional[bytes]:
+                """从 ffmpeg 的 mjpeg pipe 按 ``FFD8..FFD9`` 切一帧（阻塞）。"""
+                while True:
+                    start = buf.find(b"\xff\xd8")
+                    if start >= 0:
+                        end = buf.find(b"\xff\xd9", start + 2)
+                        if end >= 0:
+                            frame = bytes(buf[start : end + 2])
+                            del buf[: end + 2]
+                            return frame
+                        del buf[:start]
+                    elif len(buf) > 1:
+                        del buf[:-1]
+                    chunk = proc.stdout.read(65536)  # type: ignore[union-attr]
+                    if not chunk:
+                        return None
+                    buf.extend(chunk)
+
+            first = next_frame()
+            if first is None:
+                return self._err(502, self._t("err.stream_fail"))
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            for frame in [first]:
+                self._write_frame(frame)
+            while True:
+                frame = next_frame()
+                if frame is None:
+                    break
+                self._write_frame(frame)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass  # 浏览器关掉 <img> / 切走页面：正常断开，安静收尾
+        finally:
+            if proc is not None:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=3)
+                except Exception:
+                    pass
+            slots.release()
+
+    def _write_frame(self, frame: bytes) -> None:
+        """写一个 multipart part（一次 write 拼好，避免多段写被中断造成半帧）。"""
+        self.wfile.write(
+            b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+            + str(len(frame)).encode()
+            + b"\r\n\r\n"
+            + frame
+            + b"\r\n"
+        )
+        self.wfile.flush()
 
     def _get_retention(self) -> None:
         cfg: ConsoleConfig = self.server.cfg  # type: ignore[attr-defined]
@@ -1609,6 +1753,8 @@ class Console(ThreadingHTTPServer):
     def __init__(self, cfg: ConsoleConfig) -> None:
         self.cfg = cfg
         self._offset_cache: Tuple[float, Optional[float]] = (0.0, None)
+        # 实时流并发上限：每路一个常驻 ffmpeg，目标机（103）还要跑导航与定位
+        self.stream_slots = threading.Semaphore(2)
         super().__init__((cfg.bind, cfg.port), Handler)
 
     def cached_offset(self) -> Optional[float]:

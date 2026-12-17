@@ -15,7 +15,7 @@
 | 视频源 | 120 的 MediaMTX：`rtsp://192.168.1.120:8554/test` |
 | 控制台 | `http://192.168.1.103:5050/` |
 | 端口 | 5050（控制台），无其它监听 |
-| 可改 | ✅ 目录/身份全靠 `deploy/site.env` 的 `DEPLOY_DIR`、`APP_ID`（§2） |
+| 部署配置 | 方式 A 和 B 都从 `deploy/site.env` 生成两份服务配置（§2） |
 | 自启 | **两项服务装完都是 `disabled`**：控制台要手动 enable，采集器要手动开 |
 | 验收 | `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5050/` → `200` |
 
@@ -28,22 +28,32 @@
 | Python | 3.8 及以上，**用系统 `python3`** | 运行部分只用标准库，无需 pip 安装 |
 | FFmpeg | `ffmpeg` + `ffprobe` 可用 | 抽帧与抓单帧自检 |
 | 视频源 | 103 能取到 120 的 RTSP 一帧 | MediaMTX 需在推流；不推则取不到帧 |
-| AI 服务 | 能访问 `M20AI_AI_BASE`（默认 `http://jsxy.aihyzh.com:30881`） | 不通时采样器会积压 `spool/` |
+| AI 服务 | 能访问 `site.env` 中 `AI_BASE` 指定的服务（默认 `http://jsxy.aihyzh.com:30881`） | 不通时采样器会积压 `spool/` |
 | 端口 | 5050 空闲 | 被占用就先确认监听者，或改端口并同步改验收地址 |
 | sudo | **需要口令**（非免密），交互式输入 | `bootstrap.sh` / `console-bootstrap.sh` 会调用 |
 | 初始状态 | 首次安装用**空目录** | 已有文件先 `ls -la` 核对内容与属主 |
 
-## 2. 指定安装目录
+## 2. 填写部署配置与安装目录
 
-目录由 `deploy/site.env` 的 `DEPLOY_DIR` 决定（**只此一处**），代码与采集数据（`raw/ results/ saved/ spool/`）都在它下面，不支持源码与数据分离。
+在开发机的 `common/ai-detect` 根目录配置一次，随后任选第 4 节的一种上传方式。首次从模板复制，已有文件时直接编辑。
 
-```dotenv
-APP_ID=lite3                              # 决定 unit 名 lite3-ai-detect / lite3-ai-console
-DEPLOY_HOST=ysc@192.168.1.103
-DEPLOY_DIR=/home/djw/lite3-ai-detect      # ← 改这里就是换目录
+```bash
+[ -e deploy/site.env ] || cp deploy/site.env.example deploy/site.env
 ```
 
-由 `ysc` 创建并确认可写（同步、解压、后续更新都用这个账号）：
+```dotenv
+APP_ID=lite3
+DEPLOY_HOST=ysc@192.168.1.103
+DEPLOY_DIR=/home/djw/lite3-ai-detect
+RTSP01='rtsp+tcp://192.168.1.120:8554/test|fps=1'
+CONSOLE_PORT=5050
+```
+
+单路视频只填 `RTSP01`，控制台显示为 `rtsp01`。增加视频源时另起一行写 `RTSP02`。需要自定义 AI 服务时填 `AI_BASE`，需要访问令牌时填 `CONSOLE_TOKEN`。令牌留空时，能访问控制台端口的客户端可以直接调用 API。
+
+`site.env` 是填写部署参数的入口。两种方式都会用它生成目标目录下的 `lite3-ai-detect.env` 和 `lite3-ai-console.env`，供服务运行时读取。`deploy/profiles/lite3-single.env` 是脚本在识别到 Lite3 且缺少采集配置时使用的单路预设。
+
+在 103 上由 `ysc` 创建目标目录并确认可写。代码、运行配置和采集数据都在此目录。
 
 ```bash
 mkdir -p /home/djw/lite3-ai-detect
@@ -87,24 +97,7 @@ timeout 15s ffmpeg -hide_banner -nostdin -rtsp_transport tcp \
 
 ### 4.1 方式 A：脚本同步（推荐）
 
-开发机在 `common/ai-detect` 根目录。首次配置时从模板复制本地配置，已有文件时直接编辑。
-
-```bash
-cp deploy/site.env.example deploy/site.env
-ls -l deploy/site.env          # 确认已生成
-```
-
-```dotenv
-APP_ID=lite3
-DEPLOY_HOST=ysc@192.168.1.103
-DEPLOY_DIR=/home/djw/lite3-ai-detect
-RTSP01='rtsp+tcp://192.168.1.120:8554/test|fps=1'
-CONSOLE_PORT=5050
-```
-
-Lite3 只有一路视频时只填写 `RTSP01`，控制台显示为 `rtsp01`。增加视频源时另起一行写 `RTSP02`，值两侧保留单引号。更换 AI 服务时填 `AI_BASE`，需要访问令牌时填 `CONSOLE_TOKEN`。
-
-先只读检查、再同步（`deploy/site.env` 留在开发机）：
+在开发机执行。脚本根据第 2 节填写的 `deploy/site.env` 同步代码和生成运行配置，原始 `site.env` 留在开发机。
 
 ```bash
 bash deploy/install.sh --check          # 核对目标主机、账号、APP_ID、目录
@@ -116,34 +109,53 @@ bash deploy/install.sh --no-restart     # 同步代码 + 首次生成两份 env 
 
 ### 4.2 方式 B：SCP 手动上传
 
-```bash
-# 开发机：打包源码（排除 site.env 与缓存）
-archive_dir=$(mktemp -d) &&
-  tar --exclude='deploy/site.env' --exclude='__pycache__' \
-    -czf "$archive_dir/lite3-ai-detect-src.tar.gz" src webconsole deploy pyproject.toml &&
-  scp "$archive_dir/lite3-ai-detect-src.tar.gz" ysc@192.168.1.103:/home/djw/lite3-ai-detect/
-```
+使用同一份 `deploy/site.env`。先在 103 上以 `ysc` 准备临时上传目录，确认属主与后面 SCP 的登录账号一致。
 
 ```bash
-# 103：用 ysc 解包并生成两份运行配置（已存在则不覆盖）
-cd /home/djw/lite3-ai-detect && (
-  set -e
-  tar -xzf lite3-ai-detect-src.tar.gz
-  umask 077
-  if [ ! -e lite3-ai-detect.env ]; then
-    python3 deploy/render_env.py --site deploy/profiles/lite3-single.env \
-      --kind detect --app-id lite3 --base-dir "$PWD" --out lite3-ai-detect.env
-  fi
-  if [ ! -e lite3-ai-console.env ]; then
-    python3 deploy/render_env.py --site '' \
-      --kind console --app-id lite3 --base-dir "$PWD" --out lite3-ai-console.env
-  fi
+input=/home/djw/lite3-ai-detect/.deploy-input
+test "$(id -un)" = ysc &&
+  test ! -L "$input" &&
+  install -d -m 0700 "$input" &&
+  test -O "$input" &&
+  ls -ld -- "$input"
+```
+
+如果之前用其他账号创建了这个空目录，可用 `sudo install -d -m 0700 -o ysc -g "$(id -gn ysc)" /home/djw/lite3-ai-detect/.deploy-input` 修正属主，再以 `ysc` 核对。
+
+回到开发机的 Git Bash 或 WSL，在项目根目录打包源码，再把源码包和 `site.env` 作为两个文件上传。命令退出时会清理开发机上的临时压缩包和目录。切换目标时，SCP 地址和下面的安装路径要与第 2 节填写的值一致。
+
+```bash
+(
+  set -euo pipefail
+  archive_dir=$(mktemp -d)
+  trap 'rm -f -- "$archive_dir/lite3-ai-detect-src.tar.gz"; rmdir -- "$archive_dir"' EXIT
+
+  tar --anchored --exclude='deploy/site.env' --no-anchored --exclude='__pycache__' \
+    -czf "$archive_dir/lite3-ai-detect-src.tar.gz" src webconsole deploy pyproject.toml
+  scp "$archive_dir/lite3-ai-detect-src.tar.gz" deploy/site.env \
+    ysc@192.168.1.103:/home/djw/lite3-ai-detect/.deploy-input/
 )
 ```
 
-- 换相机 / 换 AI 服务 → 改 `lite3-ai-detect.env` 的 `M20AI_SOURCES` / `M20AI_AI_BASE`
-- 改端口 / 设访问令牌 → 改 `lite3-ai-console.env` 的 `M20AIC_PORT` / `M20AIC_TOKEN`
-- 令牌留空时，**能访问 5050 的客户端即可调用 API**（内网除外请设令牌）
+最后在 103 上解包，并用刚上传的配置生成两份运行文件。已有运行文件时保留，生成完成后清理临时上传文件。
+
+```bash
+cd /home/djw/lite3-ai-detect && (
+  set -e
+  input=.deploy-input
+  tar -xzf "$input/lite3-ai-detect-src.tar.gz"
+  umask 077
+  for kind in detect console; do
+    env_file="lite3-ai-$kind.env"
+    if [ ! -e "$env_file" ]; then
+      python3 deploy/render_env.py --site "$input/site.env" \
+        --kind "$kind" --app-id lite3 --base-dir "$PWD" --out "$env_file"
+    fi
+  done
+  rm -- "$input/site.env" "$input/lite3-ai-detect-src.tar.gz"
+  rmdir -- "$input"
+)
+```
 
 ### 4.3 注册服务并启动
 
@@ -209,7 +221,7 @@ bash deploy/install.sh --no-restart
 sudo systemctl try-restart lite3-ai-console.service lite3-ai-detect.service
 ```
 
-更新前的代码归档位于 `.backup/code-*.tar.gz`，包含服务、控制台和部署脚本的同一份源码。配置备份为项目目录下的 `*.env.bak-*`。跨版本回滚时，恢复对应代码后运行该版本的初始化脚本，再启动服务。
+更新前的代码归档位于 `.backup/code-*.tar.gz`，包含服务、控制台和部署脚本的同一份源码。部署时的配置备份保存在目标项目的 `backup/*.env.bak-*`。跨版本回滚时，恢复对应代码后运行该版本的初始化脚本，再启动服务。
 
 **停用**（保留数据）：
 

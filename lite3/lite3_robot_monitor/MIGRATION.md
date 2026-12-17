@@ -9,7 +9,7 @@
 | 项 | 值 |
 |---|---|
 | 组件 | 监控面板：FastAPI 后端 + Vue 前端（`frontend/dist` 预构建）+ 可选 ros-bridge |
-| 端口 | **8000**（HTTP）、43900（ROS 桥接 ws） |
+| 端口 | **8000/TCP**（HTTP）、43900/UDP（ROS 桥接，按配置启用） |
 | 默认目录 | `/home/test/monitor`；**任意目录都可**，作为 `install.sh` 第 1 个参数 |
 | 运行用户 | 取 `SUDO_USER`（谁 sudo 就是谁）；目录属主自动 chown 给该用户 |
 | 自启 | `lite3-monitor.service` enabled，开机自启 |
@@ -33,7 +33,8 @@
 python3 -V                                    # 需 3.8.x（install.sh 用它建 venv）
 python3 -c "import venv,ensurepip; print('venv OK')"
 free -g | head -2; df -h / | tail -1          # 目录内含约 32 MB venv
-ss -lntp | grep -E ':8000|:43900' || echo "端口空闲"
+ss -ltn '( sport = :8000 )'
+ss -lun '( sport = :43900 )'
 
 # 相机流：先探 TCP 端口（8554 是 RTSP，别用 http:// 探，会直接超时返回 000）
 timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.120/8554' && echo "8554 可达" || echo "8554 不可达"
@@ -50,6 +51,8 @@ node -v                                        # 构建 frontend/dist 需要
 ssh -o BatchMode=yes ysc@192.168.1.103 "hostname"   # 免密可达
 ls deploy/pack.sh                              # 打包脚本在（产出 ./lite3-monitor-deploy.tar.gz）
 ```
+
+系统 Python 3.8 如果提示缺少 `ensurepip`，新版 `install.sh` 会在首次创建虚拟环境时尝试安装 `python3.8-venv` 和 `python3-pip`。已经创建好可用的虚拟环境时会直接复用。
 
 > 体检范围按"谁执行"划分：**Python / 磁盘 / 端口 / 相机流在 103**，
 > **Node 与 SSH 在笔记本**。`install.sh` 只在 103 上跑，笔记本只负责构建与上传。
@@ -120,7 +123,8 @@ cd /home/djw/monitor2 && sudo bash deploy/install.sh /home/djw/monitor2 2
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/     # 200
 systemctl status lite3-monitor --no-pager | head -5
 systemctl show lite3-monitor -p WorkingDirectory -p User            # 指向新目录
-ss -lntp | grep -E ':8000|:43900'
+ss -ltn '( sport = :8000 )'
+ss -lun '( sport = :43900 )'
 journalctl -u lite3-monitor -n 30 --no-pager                        # 无 Traceback
 ```
 

@@ -11,6 +11,8 @@ dist/
 m20-ai-detect.env
 .env
 *.local
+/backup/
+/*.env.bak-*
 
 # ---- 在目标主机上产生的数据（只应存在于 GOS 的 /home/djw）----
 spool/

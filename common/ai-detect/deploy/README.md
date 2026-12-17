@@ -1,12 +1,10 @@
-# deploy — 文件分类与命名由来
+# AI Detect 部署目录
 
-> 装机器请按 [`../MIGRATION.md`](../MIGRATION.md)。本页只解释"每个文件是什么、为什么这么叫"。
+日常部署和换机只编辑 `site.env`。同步、安装和验收命令见 [迁移说明](../MIGRATION.md)。
 
-## 为什么一堆文件带 `m20-` 前缀
+## 部署身份
 
-`APP_ID` 缺省值是 **`m20`**（ADR-017：保持老部署的文件名字节级不变）。
-实际部署时按 `APP_ID` 渲染成 `<app_id>-ai-detect`、`<app_id>-ai-console`——
-Lite3 上就是 `lite3-*`。所以 `m20-*` 是**缺省身份下的名字**，不是"只给 M20 用"。
+`APP_ID` 决定生成的服务和运行配置前缀。Lite3 使用 `lite3`，M20 使用 `m20`。
 
 ## 四类文件
 
@@ -14,8 +12,13 @@ Lite3 上就是 `lite3-*`。所以 `m20-*` 是**缺省身份下的名字**，不
 
 | 文件 | 用途 |
 |---|---|
-| `units/*.tmpl`（4 个） | systemd unit / helper / sudoers 的模板，含 `@@APP_ID@@`、`@@BASE_DIR@@` 等占位符 |
-| `ai-detect.env.example`<br>`ai-console.env.example` | **运行时 env 的模板**，由 `render_env.py` 读取并按 `APP_ID` 生成 `<app_id>-ai-detect.env`。名字虽叫 `.example`，但它是渲染输入，不能删 |
+| `units/ai-detect.service.tmpl` | 采集器的 systemd 服务 |
+| `units/ai-console.service.tmpl` | Web 控制台的 systemd 服务 |
+| `units/ai-console-helper.tmpl` | 控制台调用的运维命令助手 |
+| `units/ai-console.sudoers.tmpl` | 助手的提权白名单 |
+| `ai-detect.env.example`<br>`ai-console.env.example` | `render_env.py` 据此生成采集和控制台两份运行配置 |
+
+安装和升级脚本用这四份模板生成目标机上的单元、助手和 sudoers，自动填入部署身份、路径和运行账号。
 
 ### 2. 兜底成品（只在渲染失败且 `APP_ID=m20` 时用）
 
@@ -32,7 +35,12 @@ Lite3 上就是 `lite3-*`。所以 `m20-*` 是**缺省身份下的名字**，不
 |---|---|
 | `site.env.example` | 部署前统一配置的模板（目标机/目录/视频源/端口） |
 | `site.env` | **需要你从模板复制**：`cp deploy/site.env.example deploy/site.env`。它含内网地址，已被 `.gitignore` 忽略，所以仓库里看不到——**没有是正常的** |
-| `profiles/lite3-single.env` | Lite3 单路视频源的 profile，`render_env.py --site` 可直接引用 |
+| `profiles/lite3-single.env` | Lite3 单路 RTSP 预设。直接运行 `bootstrap.sh` 时，已识别为 Lite3 且缺少采集配置才会使用 |
+| `profiles/m20pro-dual.env` | M20 Pro 前后相机参考配置，默认启用前视 |
+| `profiles/ipc-generic.env` | 网络相机或 NVR 的 RTSP 参考配置 |
+| `profiles/local-usb.env` | USB 直连相机参考配置 |
+
+常规安装从 `site.env` 生成运行配置。需要单独使用某个预设时，可将其作为 `render_env.py --site` 的输入。
 
 ### 4. 脚本
 
@@ -49,10 +57,3 @@ Lite3 上就是 `lite3-*`。所以 `m20-*` 是**缺省身份下的名字**，不
 | `env_upsert.py` | 目标机 | env 键级 upsert（迁移核心，可单测） |
 | `migrate-rename.sh` | 目标机 | 老部署改名：dry-run → `--apply` → `--switch` → `--purge-legacy` |
 | `aiDetect` | 目标机 | 终端运维命令（`up/down/restart/enable/disable/reset/status/log`） |
-
-## 一条判断规则
-
-看到带 `m20-` 的文件，先问：**它是否在 `render_*` 的输入清单里？**
-
-- 在（`units/*.tmpl`、两个 `*.env.example`）→ 模板，别改名别删；
-- 不在（4 个兜底成品）→ 缺省身份的退路，非 m20 部署用不上。

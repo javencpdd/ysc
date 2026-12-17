@@ -209,15 +209,9 @@ ssh ysc@192.168.1.103 'cd /home/ysc/lite3-ai-detect && bash deploy/console-boots
 + sudoers 白名单（`visudo -c` 校验）→ 装 `aiDetect` 命令 → 装 `lite3-ai-console.service`
 → 前台冒烟 5 秒（验 `/api/status` 与首页 200）→ 启动常驻。
 
-### 4.6 追加平台 profile（可选）
+### 4.6 配置视频源和平台展示名
 
-`bootstrap.sh` 生成的 env 是通用默认值；把 Lite3 的平台片段追加进去更省事：
-
-```bash
-cd /home/ysc/lite3-ai-detect
-# profile 里的示例 IP/路径仍要按现场改（本仓库那份写的是 192.168.2.103:8554/live，实测应为 192.168.1.120:8554/test）
-grep -v '^M20AI_SOURCES=' deploy/profiles/lite3-single.env >> lite3-ai-detect.env
-```
+按 [迁移说明](../MIGRATION.md) 在 `deploy/site.env` 填写 `RTSP01` 和可选的 `PLATFORM_NAME`。如果在已识别为 Lite3 的目录直接运行 `bootstrap.sh`，脚本只在缺少采集配置时使用单路预设。
 
 更推荐的做法：**部署后直接用控制台「视频源与采集」卡改**——增删改启停与手写 env 走同一条
 校验路径（源名重复、全停用、地址含分隔符都在落盘前拦下），改完自动按 ADR-010 语义重启。

@@ -174,7 +174,11 @@ class TestEndToEnd(unittest.TestCase):
         self.assertFalse(records[0]["result_image_saved"])  # SAVE_RESULT_IMAGE 默认关
         # 帧应已移入 raw/
         self.assertEqual(os.listdir(spool), [])
-        self.assertEqual(len(os.listdir(store.raw_for("front"))), 2)
+        # raw/ 按天分目录：统计递归后的文件数（兼容 <cam>/<YYYY-MM-DD>/ 层）
+        raw_files = 0
+        for _dirpath, _dirs, files in os.walk(store.raw_for("front")):
+            raw_files += len(files)
+        self.assertEqual(raw_files, 2)
 
     def test_pipeline_survives_server_down(self):
         """服务端不可用时：帧留在 spool，写 detect_fail，不抛异常。"""

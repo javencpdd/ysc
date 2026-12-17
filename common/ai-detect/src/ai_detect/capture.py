@@ -74,6 +74,41 @@ def build_snapshot_cmd(cam: Camera, cfg: Config) -> List[str]:
     return cmd
 
 
+def build_stream_cmd(
+    cam: Camera, cfg: Config, fps: float = 5.0, width: int = 640, quality: int = 7
+) -> List[str]:
+    """实时预览命令（控制台「相机画面 · 实时流」）：常驻拉流并转 MJPEG 到 stdout。
+
+    与 ``build_snapshot_cmd`` 的差别：不 ``-frames:v 1``（持续出帧），并主动降
+    分辨率/帧率 —— 目标机（103）还跑着导航与定位，单路转码成本必须可预期。
+    """
+    res: Resolved = resolve(cam)
+    cmd: List[str] = [cfg.ffmpeg_bin, "-loglevel", "error", "-hide_banner"]
+    if res.low_delay or res.type in LOW_DELAY_TYPES:
+        cmd += [
+            "-fflags", "nobuffer", "-flags", "low_delay",
+            "-probesize", "32768", "-analyzeduration", "0",
+        ]
+    # 不用 -rw_timeout：103 的 ffmpeg 4.2.7 没有这个 option，会直接
+    # “Option rw_timeout not found” 退出。断流清理交给调用方——
+    # 浏览器关闭 <img> 后写 socket 失败，服务端随即 kill 本进程。
+    cmd += ["-nostdin"]
+    cmd += merge_extra(res, cam, cfg)
+    vf = "fps=%g" % fps
+    if width > 0:
+        vf += ",scale=%d:-2" % width
+    cmd += [
+        "-i", res.target,
+        "-vf", vf,
+        "-q:v", str(quality),
+        "-f", "image2pipe",
+        "-vcodec", "mjpeg",
+        "pipe:1",
+    ]
+    _assert_safe(cmd, res)
+    return cmd
+
+
 def _assert_safe(cmd: List[str], res: Optional[Resolved] = None) -> None:
     """防止命令行里出现上游 pkill 的关键词（见 config.FORBIDDEN_TOKENS）。
 
