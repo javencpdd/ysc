@@ -143,18 +143,13 @@ def test_production_motion_gates_and_stop(tmp_path):
             for mode in ("原地模式", "移动模式", "手动模式"):
                 assert not drive("preset", name=mode, confirm=True)["velocity_ready"]
                 assert drain() == list(velocity_packets(ZERO) + preset_packets(BY_NAME[mode]))
-            assert drive("preset", name="扭身体", confirm=True)["performing"] == "扭身体"
-            assert drain() == list(preset_packets(BY_NAME["扭身体"]))
-            with pytest.raises(Problem, match="等待当前动作结束"):
-                drive("velocity", velocity=[0.1, 0, 0])
-            now += 100_000_000
-            feedback.update(snapshot(now, action=2), now)
-            authority.tick()
-            assert authority.status(USER)["performing"] == "扭身体"
-            now += 100_000_000
-            feedback.update(snapshot(now), now)
-            authority.tick()
-            assert authority.status(USER)["last_reason"] == "扭身体完成"
+            assert "扭身体" not in {preset["name"] for preset in command("presets")}
+            with pytest.raises(Problem, match="已暂停") as rejected:
+                drive("preset", name="扭身体", confirm=True)
+            assert rejected.value.status == 403 and rejected.value.code == "preset_unverified"
+            after = authority.status(USER)
+            assert after["owned"] and after["heartbeat_active"] and not after["locked"]
+            assert after["performing"] is None and drain() == []
             drive("preset", name="自主模式", confirm=True)
             assert drain()[:3] == list(velocity_packets(ZERO))
             drive("velocity", velocity=[0.1, 0, 0])
@@ -258,7 +253,7 @@ def test_initial_stand_follows_firmware_feedback(tmp_path, stopped_at):
             assert ready["sent"] == ready["heartbeat_sent"] + 1
             assert not Interlock(latch.path, "loop").locked
             if stopped_at == 6:
-                assert ready["sit_ready"] and ready["gestures_ready"] == ["扭身体"]
+                assert ready["sit_ready"] and not ready["gestures_ready"]
                 sit = authority.handle(USER, dict(lease, action="sit", confirm=True, seq=6, issued_ns=now))
                 assert sit["initializing"] == "sit"
                 for pose in (7, 1):
@@ -304,6 +299,64 @@ class RecordedOutput:
 
     def close(self):
         pass
+
+
+def test_unverified_gesture_is_also_blocked_without_firmware_feedback(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now)
+    try:
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        authority.handle(USER, dict(envelope, action="arm", seq=1))
+        output.packets.clear()
+        presets = authority.handle(USER, {"action": "presets"})
+        assert "扭身体" not in {preset["name"] for preset in presets}
+        with pytest.raises(Problem, match="已暂停") as rejected:
+            authority.handle(USER, dict(envelope, action="preset", seq=2, name="扭身体"))
+        assert rejected.value.status == 403 and rejected.value.code == "preset_unverified"
+        assert output.packets == []
+        assert authority.status(USER)["owned"]
+    finally:
+        authority.close()
+
+
+def test_unexpected_greeting_feedback_records_expected_and_received_state(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    audit = Audit(tmp_path / "audit.db")
+    authority = Authority(settings, output, latch, audit, lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now, pose=1), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        authority.handle(USER, dict(envelope, action="heartbeat", seq=1))
+        started = authority.handle(USER, dict(envelope, action="preset", seq=2, name="打招呼"))
+        assert started["performing"] == "打招呼"
+        preset = BY_NAME["打招呼"]
+        request = audit.recent()[0]
+        assert request["code"] == hex(preset.code)
+        assert request["packets"] == [packet.hex() for packet in preset_packets(preset)]
+
+        now += 100_000_000
+        feedback.update(snapshot(now, pose=6, action=4), now)
+        authority.tick()
+        stopped = authority.status(USER)
+        assert stopped["locked"] and not stopped["held"]
+        assert output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
+        incident = audit.recent()[0]
+        assert incident["gesture"] == "打招呼"
+        assert (incident["pose_code"], incident["motion_code"]) == (6, 4)
+        assert (incident["expected_pose_code"], incident["expected_motion_code"]) == (20, 0)
+    finally:
+        authority.close()
 
 
 @pytest.mark.parametrize("exit_action", ["release", "expire", "stop", "feedback_loss"])

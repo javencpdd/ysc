@@ -387,6 +387,7 @@ function stop(action: 'stop' | 'estop') {
         @confirm="submitConfirmation"
       />
       <p v-else-if="!readyGestures.length" class="small muted">按机器人当前姿态开放相应动作。</p>
+      <p class="small muted">扭身体暂时停用，待核对固件动作反馈。</p>
     </div>
   </section>
   <UdpTest

@@ -68,6 +68,9 @@ async function checkControlOrder(page) {
   assert(positions.slice(1).every((top, i) => top > positions[i]), 'unexpected control section order')
   assert.equal(await page.getByText('运动模式与原厂动作', { exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: '开启低速移动', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: '扭身体', exact: true }).count(), 0)
+  await page.getByText('扭身体暂时停用，待核对固件动作反馈。', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '打招呼', exact: true }).waitFor()
   assert.deepEqual(await page.locator('.control-readings dt').allTextContents(), [
     '机器人状态',
     '设备步态',

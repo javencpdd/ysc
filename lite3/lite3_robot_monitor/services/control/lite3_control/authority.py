@@ -35,7 +35,8 @@ GAITS = {
 }
 GAIT_TOGGLE = "正常/匍匐"
 LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模式", "手动模式")
-GESTURES = {"扭身体": (STANDING, STANDING, 2), "打招呼": (SITTING, GREETING, 0)}
+GESTURES = {"打招呼": (SITTING, GREETING, 0)}
+PAUSED_GESTURE = "扭身体"
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
 INITIALIZATION_STATES = {
@@ -166,7 +167,7 @@ class Authority:
             return
         self._revoke(reason)
 
-    def _revoke(self, reason, record=True):
+    def _revoke(self, reason, record=True, **details):
         previous = self.lease
         self.lease = None
         self._reset_velocity()
@@ -180,7 +181,7 @@ class Authority:
                 self.last_reason += "，零速未全部发送"
         self.output.close()
         if previous and record:
-            self._log(previous.owner, "release", self.last_reason)
+            self._log(previous.owner, "release", self.last_reason, **details)
 
     def _deliver(self, packets):
         if self._send(packets) != len(packets):
@@ -201,9 +202,10 @@ class Authority:
             self.lease.drive_requested_at = 0
         self.lease.transition = MotionTransition(action, now)
         preset = BY_NAME[INITIALIZATION_PRESETS.get(action, action)]
-        self._deliver(preset_packets(preset))
+        packets = preset_packets(preset)
+        self._deliver(packets)
         self.last_reason = "已请求" + INITIALIZATION_LABELS.get(action, action) + "，等待机器人反馈"
-        self._log(actor, action, self.last_reason)
+        self._log(actor, action, self.last_reason, code=hex(preset.code), packets=[p.hex() for p in packets])
 
     def _check_transition(self, now):
         pending = self.lease.transition
@@ -220,7 +222,14 @@ class Authority:
                 pending.observed = True
                 return
             if (feedback.pose, feedback.motion) != (origin, 0):
-                self._revoke("原厂动作反馈异常，已请求急停")
+                self._revoke(
+                    "原厂动作反馈异常，已请求急停",
+                    gesture=action,
+                    pose_code=feedback.pose,
+                    motion_code=feedback.motion,
+                    expected_pose_code=pose,
+                    expected_motion_code=motion,
+                )
                 return
             if not pending.observed:
                 return
@@ -417,6 +426,7 @@ class Authority:
         name = cmd.get("name")
         preset = BY_NAME.get(name) if isinstance(name, str) else None
         require(preset is not None and cmd.get("confirm") is True, "preset", "请确认预置指令")
+        require(name != PAUSED_GESTURE, "preset_unverified", "扭身体已暂停，等待核对固件动作反馈", 403)
         lease = self.lease
         if self.feedback is not None and name in GESTURES:
             self._begin_transition(actor, name, cmd, now)
@@ -482,7 +492,8 @@ class Authority:
             return [
                 asdict(p)
                 for p in PRESETS
-                if self.feedback is None or p.name in LIVE_PRESETS or p.name in GESTURES
+                if p.name != PAUSED_GESTURE
+                and (self.feedback is None or p.name in LIVE_PRESETS or p.name in GESTURES)
             ]
         if action == "audit":
             actor.allow("ops", "operator")
