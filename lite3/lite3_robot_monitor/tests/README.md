@@ -9,7 +9,7 @@
 | C01 至 C04 | [控制权与进程](integration/control/) 和 `services/control/`。验证过期清零、旧代次拒绝、审计、控制锁和强杀后恢复。所有模拟输出留在临时环境 |
 | T01 至 T04 | [协议样本](fixtures/telemetry/)、[契约](contracts/)、[选源](integration/state/) 和 [完整链路](integration/test_monitor.py)。独立过期、乱序、空数组、切源和重新连接 |
 | R01 至 R03 | [发布与切换](integration/ros/) 及 [隔离 ROS 图](hardware/isolated_ros.py)。外部节点逐字段比较 7 个话题。实际设备另用[只读订阅器](hardware/live_consumer.py) |
-| W01 | `tests/browser/run.sh` 启动独立模拟器。确认角色、四个窗口、慢连接、路由和移动端布局。用鼠标及双指触控核对平移与转向合成、单杆释放、取消触摸、手动速度与三轴归零。报告保存在 `out/reports/browser/` |
+| W01 | `tests/browser/run.sh` 启动独立模拟器。确认角色、四个窗口、慢连接、路由和移动端布局。验证双摇杆与自动归零、步态确认，以及简单、复杂和原始 UDP 报文的本机回环。报告保存在 `out/reports/browser/` |
 | V01 | `services/video/tests/`、[视频测量](performance/video/) 和 [模拟续租](performance/video/lease_lab.py) |
 | 内部授时与校准 | [配对、时间回执与新机安装](integration/deployment/test_clock.py)。回环 TCP 和真实网关调用使用模拟改时函数，验证权限、预览失效、联锁、重复提交、时间来源和恢复。浏览器模拟确认与取消，不操作系统时钟 |
 | D01 | [安装与切换](integration/deployment/)。临时安装树、故障恢复、完整性、TLS 登录、WSS 与 systemd 模板。`python3 -B -m tools.dev.verify_bundle "$BUILD"` 在临时目录试装实际制品 |

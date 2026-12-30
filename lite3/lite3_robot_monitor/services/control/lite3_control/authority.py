@@ -6,6 +6,7 @@ import sqlite3
 import time
 
 from lite3_contracts.errors import Problem, require
+from lite3_protocol.codes import GAIT_STATE_MAP
 
 from .feedback import (
     ADJUSTING_POSTURE,
@@ -24,7 +25,16 @@ from .velocity import ZERO, check_settings, clamp
 
 NS = 1_000_000_000
 VELOCITY_PERIOD = 40_000_000
-LIVE_PRESETS = ("平地低速", "原地模式", "移动模式", "自主模式", "手动模式")
+GAITS = {
+    "平地低速": 0,
+    "平地中速": 4,
+    "平地高速": 5,
+    "通用越障": 2,
+    "抓地越障": 6,
+    "高踏步越障": 13,
+}
+GAIT_TOGGLE = "正常/匍匐"
+LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模式", "手动模式")
 DRIVE_PRESETS = ("移动模式", "平地低速", "自主模式")
 GESTURES = {"扭身体": (STANDING, STANDING, 2), "打招呼": (SITTING, GREETING, 0)}
 INITIALIZATION_TIMEOUT = 20 * NS
@@ -135,13 +145,15 @@ class Authority:
             and lease.transition is None
             and (
                 self.feedback is None
-                or (
-                    lease.autonomous
-                    and self._feedback_ready(now)
-                    and self.feedback.low_speed
-                    and self.feedback.pose_received > lease.drive_requested_at
-                )
+                or (lease.autonomous and self._feedback_ready(now) and self._gait_confirmed(lease))
             )
+        )
+
+    def _gait_confirmed(self, lease):
+        return self.feedback is None or (
+            lease.drive_gait is not None
+            and self.feedback.gait == lease.drive_gait
+            and self.feedback.gait_received > lease.drive_requested_at
         )
 
     def _release(self, reason):
@@ -186,6 +198,7 @@ class Authority:
             raise Problem("persist", self.last_reason, 503) from exc
         if action == "sit":
             self.lease.armed = self.lease.autonomous = False
+            self.lease.drive_gait = None
             self.lease.drive_requested_at = 0
         self.lease.transition = MotionTransition(action, now)
         preset = BY_NAME[INITIALIZATION_PRESETS.get(action, action)]
@@ -255,7 +268,7 @@ class Authority:
             return "运动遥测来源切换，已撤销控制权"
         if self.lease.armed and self.lease.transition is None and not self._feedback_ready(now):
             return "机器人退出站立力控，已撤销控制权"
-        if self.velocity != ZERO and not self.feedback.low_speed:
+        if self.velocity != ZERO and not self._gait_confirmed(self.lease):
             return "机器人步态改变，已撤销控制权"
         return None
 
@@ -277,9 +290,10 @@ class Authority:
             self._check_transition(now)
         elif not self.lease.armed and not self._acquire_ready(now):
             self._revoke("机器人状态变化，已撤销控制权")
-        if self.lease and self.lease.drive_requested_at and self._velocity_ready(now):
+        if self.lease and self.lease.drive_requested_at and self._gait_confirmed(self.lease):
             self.lease.drive_requested_at = 0
-            self.last_reason = "低速移动就绪"
+            gait = GAIT_STATE_MAP.get(self.lease.drive_gait, "平地低速")
+            self.last_reason = gait + (" · 网页移动就绪" if self.lease.autonomous else " · 步态已确认")
         if self.lease and self.velocity != ZERO and now >= self.velocity_deadline:
             self._reset_velocity()
             self._deliver(velocity_packets(ZERO))
@@ -296,6 +310,7 @@ class Authority:
         now = self.clock()
         owned = bool(lease and not lease.releasing and lease.owner == actor)
         transition = lease.transition.action if lease and lease.transition else None
+        gait = self.feedback.gait if self.feedback is not None and self.feedback.fresh(now) else None
         return {
             "robot_id": self.lock.robot,
             "commissioned": self.settings["commissioned"],
@@ -307,6 +322,7 @@ class Authority:
             "armed": bool(lease and lease.armed),
             "acquire_ready": self._acquire_ready(now),
             "feedback_ready": self._feedback_ready(now),
+            "gait": GAIT_STATE_MAP.get(gait, f"未知（{gait}）") if gait is not None else None,
             "initialize_ready": owned and self._transition_ready("initialize", now),
             "home_ready": owned and self._transition_ready("home", now),
             "stand_ready": owned and self._transition_ready("stand", now),
@@ -359,6 +375,59 @@ class Authority:
         self._latch_stop("急停锁定")
         self._log(actor, "estop", self.last_reason, **self.last_stop)
         return self.status(actor)
+
+    def _run_preset(self, actor, cmd, now):
+        name = cmd.get("name")
+        preset = BY_NAME.get(name) if isinstance(name, str) else None
+        require(preset is not None and cmd.get("confirm") is True, "preset", "请确认预置指令")
+        lease = self.lease
+        if self.feedback is not None and name in GESTURES:
+            self._begin_transition(actor, name, cmd, now)
+            return
+        require(lease.armed, "disarmed", "尚未启动零速保持", 409)
+        if self.feedback is not None:
+            require(name in LIVE_PRESETS, "preset", "当前实机未开放此预置指令", 403)
+            require(self.feedback.stationary and self.velocity == ZERO, "moving", "请先停止移动", 409)
+            if name == "自主模式":
+                require(
+                    self.feedback.gait in GAITS.values()
+                    and (not lease.drive_requested_at or self._gait_confirmed(lease)),
+                    "motion_mode",
+                    "请等待设备确认所选步态",
+                    409,
+                )
+        self._reset_velocity()
+        packets = preset_packets(preset)
+        if name in GAITS or name == GAIT_TOGGLE:
+            # The vendor's gait commands require movement mode outside AI.
+            packets = preset_packets(BY_NAME["移动模式"]) + packets
+            lease.drive_gait = GAITS.get(name)
+            lease.drive_requested_at = now if lease.drive_gait is not None else 0
+            if lease.autonomous and lease.drive_gait is not None:
+                packets += preset_packets(BY_NAME["自主模式"])
+            if name == GAIT_TOGGLE:
+                lease.autonomous = False
+            self.last_reason = (
+                "已发送正常/匍匐切换，设备未提供独立的匍匐反馈"
+                if name == GAIT_TOGGLE
+                else "已请求" + name + "，等待设备步态反馈"
+            )
+        elif name == "自主模式":
+            lease.autonomous = True
+            if self.feedback is not None:
+                lease.drive_gait = self.feedback.gait
+        elif name in ("手动模式", "原地模式"):
+            lease.autonomous = False
+            lease.drive_requested_at = 0
+        self._deliver(velocity_packets(ZERO) + packets)
+        self._log(
+            actor,
+            "preset",
+            "已发送，等待或查看设备反馈",
+            name=name,
+            code=hex(preset.code),
+            packets=[packet.hex() for packet in packets],
+        )
 
     def handle(self, actor, cmd):
         action = cmd.get("action")
@@ -477,6 +546,7 @@ class Authority:
             self._deliver(packets)
             if enable_drive:
                 lease.autonomous = True
+                lease.drive_gait = GAITS["平地低速"]
                 lease.drive_requested_at = now
                 self.last_reason = "已请求低速移动，等待步态反馈"
             else:
@@ -490,7 +560,7 @@ class Authority:
                 require(
                     target == ZERO or self._velocity_ready(now),
                     "motion_mode",
-                    "请选择平地低速和自主模式，核对设备状态",
+                    "请等待所选步态确认并切换到自主模式，或开启平地低速移动",
                     409,
                 )
                 self.velocity_deadline = cmd["issued_ns"] + self.velocity_ns
@@ -499,42 +569,7 @@ class Authority:
                 self._deliver(velocity_packets(target))
                 self._log(actor, action, "已发送", velocity=target)
             else:
-                name = cmd.get("name")
-                preset = BY_NAME.get(name) if isinstance(name, str) else None
-                require(
-                    preset is not None and cmd.get("confirm") is True, "preset", "仅允许确认后的预置指令"
-                )
-                if self.feedback is not None and name in GESTURES:
-                    self._begin_transition(actor, name, cmd, now)
-                    return self.status(actor)
-                require(lease.armed, "disarmed", "尚未启动零速保持", 409)
-                if self.feedback is not None:
-                    require(name in LIVE_PRESETS, "preset", "当前实机未开放此预置指令", 403)
-                    require(
-                        self.feedback.stationary and self.velocity == ZERO, "moving", "请先停止移动", 409
-                    )
-                    require(
-                        name != "自主模式" or self.feedback.low_speed,
-                        "motion_mode",
-                        "请先确认平地低速步态",
-                        409,
-                    )
-                self._reset_velocity()
-                packets = preset_packets(preset)
-                self._deliver(velocity_packets(ZERO) + packets)
-                if name == "自主模式":
-                    lease.autonomous = True
-                elif name in ("手动模式", "原地模式"):
-                    lease.autonomous = False
-                    lease.drive_requested_at = 0
-                self._log(
-                    actor,
-                    action,
-                    "已发送，设备反馈未知",
-                    name=name,
-                    code=hex(preset.code),
-                    packets=[p.hex() for p in packets],
-                )
+                self._run_preset(actor, cmd, now)
         else:
             raise Problem("action", "未支持的控制请求")
         return self.status(actor)

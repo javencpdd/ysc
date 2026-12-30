@@ -243,6 +243,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/control/udp-loopback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Udp Loopback
+         * @description Round-trip a UDP datagram between two ephemeral sockets on 127.0.0.1.
+         */
+        post: operations["udp_loopback_api_v2_control_udp_loopback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/control/{action}": {
         parameters: {
             query?: never;
@@ -436,6 +456,18 @@ export interface components {
             enabled: boolean;
             /** Revision */
             revision: string;
+        };
+        /** UdpLoopbackPacket */
+        UdpLoopbackPacket: {
+            /** Packet */
+            packet: string;
+        };
+        /** UdpLoopbackReceipt */
+        UdpLoopbackReceipt: {
+            /** Packet */
+            packet: string;
+            /** Bytes */
+            bytes: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -821,6 +853,7 @@ export interface components {
             armed: boolean;
             acquire_ready: boolean;
             feedback_ready: boolean;
+            gait: string | null;
             initialize_ready: boolean;
             home_ready: boolean;
             stand_ready: boolean;
@@ -1363,6 +1396,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Control"] | components["schemas"]["Preset"][] | components["schemas"]["AuditRow"][];
+                };
+            };
+            /** @description 请求未完成 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    udp_loopback_api_v2_control_udp_loopback_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Lite3-Tab": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UdpLoopbackPacket"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UdpLoopbackReceipt"];
                 };
             };
             /** @description 请求未完成 */

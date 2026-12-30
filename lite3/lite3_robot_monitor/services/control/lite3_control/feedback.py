@@ -9,7 +9,6 @@ from lite3_ipc.client import Client
 FRESH_NS = 500_000_000
 SITTING, PREPARING_TO_STAND, RISING, STANDING, SITTING_DOWN = 1, 4, 5, 6, 7
 LOSS_PROTECTION, ADJUSTING_POSTURE, HOMING, GREETING, UNINITIALIZED = 8, 9, 17, 20, 98
-LOW_GAIT = 0
 LEASE_STATES = (UNINITIALIZED, SITTING, STANDING, LOSS_PROTECTION, ADJUSTING_POSTURE)
 POSTURE_FIELDS = {"basic_state_code", "gait_state_code", "motion_state_code"}
 STATUS_TOPIC = {"0x0901": "status"}
@@ -27,7 +26,8 @@ class Feedback:
         self.robot = robot
         self.epoch = None
         self.deadline = 0
-        self.low_speed = False
+        self.gait = None
+        self.gait_received = 0
         self.stationary = False
         self.pose = None
         self.motion = None
@@ -52,7 +52,8 @@ class Feedback:
 
     def update(self, snapshot, now):
         self.deadline = 0
-        self.low_speed = False
+        self.gait = None
+        self.gait_received = 0
         self.stationary = False
         self.pose = None
         self.motion = None
@@ -97,6 +98,7 @@ class Feedback:
                 len(values["joint_angle"]) != 12
                 or values["imu"] is None
                 or type(values["basic_state_code"]) is not int
+                or type(values["gait_state_code"]) is not int
                 or values["motion_state_code"] not in (0, 1, 2, 4, 11)
             ):
                 self.problem = "运动遥测数据不完整或动作状态异常"
@@ -105,7 +107,8 @@ class Feedback:
             return
         self.epoch = epoch
         self.deadline = oldest + FRESH_NS
-        self.low_speed = values["gait_state_code"] == LOW_GAIT
+        self.gait = values["gait_state_code"]
+        self.gait_received = arrivals["gait_state_code"]
         self.motion = values["motion_state_code"]
         self.stationary = self.motion == 0
         self.pose = values["basic_state_code"]

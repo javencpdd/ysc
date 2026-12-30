@@ -370,6 +370,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v2/control/udp-loopback:
+    post:
+      tags:
+      - control
+      summary: Udp Loopback
+      description: Round-trip a UDP datagram between two ephemeral sockets on 127.0.0.1.
+      operationId: udp_loopback_api_v2_control_udp_loopback_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UdpLoopbackPacket'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UdpLoopbackReceipt'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
   /api/v2/control/{action}:
     post:
       tags:
@@ -827,6 +858,37 @@ components:
       - enabled
       - revision
       title: Toggle
+    UdpLoopbackPacket:
+      properties:
+        packet:
+          type: string
+          maxLength: 2048
+          minLength: 2
+          pattern: ^(?:[0-9a-fA-F]{2})+$
+          title: Packet
+      additionalProperties: false
+      type: object
+      required:
+      - packet
+      title: UdpLoopbackPacket
+    UdpLoopbackReceipt:
+      properties:
+        packet:
+          type: string
+          maxLength: 2048
+          minLength: 2
+          pattern: ^(?:[0-9a-f]{2})+$
+          title: Packet
+        bytes:
+          type: integer
+          maximum: 1024.0
+          minimum: 1.0
+          title: Bytes
+      type: object
+      required:
+      - packet
+      - bytes
+      title: UdpLoopbackReceipt
     ValidationError:
       properties:
         loc:
@@ -2000,6 +2062,10 @@ components:
         armed: *id004
         acquire_ready: *id004
         feedback_ready: *id004
+        gait:
+          anyOf:
+          - *id001
+          - type: 'null'
         initialize_ready: *id004
         home_ready: *id004
         stand_ready: *id004
@@ -2071,6 +2137,7 @@ components:
       - armed
       - acquire_ready
       - feedback_ready
+      - gait
       - initialize_ready
       - home_ready
       - stand_ready

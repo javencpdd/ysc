@@ -24,6 +24,7 @@ class Lease:
     sequence: int = 0
     armed: bool = False
     autonomous: bool = False
+    drive_gait: Optional[int] = None
     drive_requested_at: int = 0
     releasing: bool = False
     feedback_epoch: Optional[Tuple[str, int]] = None

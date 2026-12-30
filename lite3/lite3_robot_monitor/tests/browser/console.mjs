@@ -133,6 +133,50 @@ async function checkDrive(page, readControl) {
   await page.setViewportSize({ width: 1440, height: 960 })
   console.log('PASS steering limits, combined sticks, independent release, touch cancel and manual targets')
 }
+async function checkGaitsAndUdp(page, writesOnControl) {
+  const countPresets = () => writesOnControl.filter((url) => url.endsWith('/preset')).length
+  const confirm = page.getByRole('group', { name: '确认运动操作' })
+  const before = countPresets()
+  for (const gait of ['平地低速', '平地中速', '平地高速', '正常/匍匐', '通用越障', '抓地越障', '高踏步越障']) {
+    assert(await page.getByRole('button', { name: gait, exact: true }).isEnabled())
+  }
+  await page.getByRole('button', { name: '平地中速', exact: true }).click()
+  assert.equal(countPresets(), before)
+  await confirm.getByRole('button', { name: '取消' }).click()
+  assert.equal(countPresets(), before)
+  await page.getByText('自定义 UDP 报文测试', { exact: true }).click()
+  const local = page.getByRole('button', { name: '本机 UDP 回环测试', exact: true })
+  await local.click()
+  await page.getByText('已收到一致的回环报文 · 12 字节').waitFor()
+  assert.equal(countPresets(), before)
+  const live = page.getByRole('button', { name: '选择实机指令 · 平地低速' })
+  await live.click()
+  assert.equal(countPresets(), before)
+  const accepted = page.waitForResponse((reply) => reply.url().endsWith('/control/preset'))
+  await confirm.getByRole('button', { name: '确认发送' }).click()
+  const reply = await accepted
+  assert(reply.ok())
+  assert.equal(reply.request().postDataJSON().name, '平地低速')
+
+  await page.getByRole('button', { name: '复杂指令', exact: true }).click()
+  await page.getByLabel('指令码 · 十六进制').fill('0x0141')
+  await page.getByLabel('数据 · Float64 十进制').fill('0.25')
+  await local.click()
+  await page.getByText('已收到一致的回环报文 · 20 字节').waitFor()
+  await page.getByRole('button', { name: '原始十六进制', exact: true }).click()
+  await page.getByLabel('原始十六进制报文').fill('DE AD F')
+  assert(await local.isDisabled())
+  await page.getByLabel('原始十六进制报文').fill('DE AD F0')
+  assert.equal(await live.count(), 0)
+  await local.click()
+  await page.getByText('已收到一致的回环报文 · 3 字节').waitFor()
+  assert.equal(countPresets(), before + 1)
+  await check(page, 'gait-and-udp')
+  await page.setViewportSize({ width: 340, height: 850 })
+  await check(page, 'gait-and-udp-340')
+  await page.setViewportSize({ width: 1440, height: 960 })
+  console.log('PASS gait choices and confirmation, simple/complex/raw UDP loopback, preset matching')
+}
 try {
   const info = await (await fetch(base + '/api/v2/live')).json()
   assert.equal(info.build, 'dev', 'Only use the loopback simulator')
@@ -287,6 +331,7 @@ try {
     }).then((r) => r.json()),
   )
   await checkDrive(controller, readControl)
+  await checkGaitsAndUdp(controller, writesOnControl)
   await openVideo()
   await leavePrompt.getByRole('button', { name: '留在本页' }).click()
   assert.equal(new URL(controller.url()).pathname, '/control')

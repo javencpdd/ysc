@@ -108,6 +108,7 @@ def schemas():
         armed=BOOL,
         acquire_ready=BOOL,
         feedback_ready=BOOL,
+        gait=maybe(STR),
         initialize_ready=BOOL,
         home_ready=BOOL,
         stand_ready=BOOL,

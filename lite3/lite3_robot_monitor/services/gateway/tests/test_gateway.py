@@ -10,6 +10,7 @@ from lite3_contracts.config import Runtime
 from lite3_gateway.app import create_app
 from lite3_gateway.auth import account
 from lite3_gateway.clients import Services
+from lite3_gateway.routes import control
 from lite3_gateway.ws.snapshot_writer import Hub
 
 ORIGIN = {"Origin": "http://localhost", "X-Lite3-Tab": "test-tab-one"}
@@ -96,6 +97,12 @@ def test_roles(tmp_path, role, settings, motion):
             ) == motion
         assert (c.post("/api/v2/control/estop", json={}).status_code == 200) == (motion or settings)
         assert c.post("/api/v2/control/raw", json={}).status_code == 422
+        loopback = c.post("/api/v2/control/udp-loopback", json={"packet": "A0"})
+        if motion:
+            assert loopback.status_code == 200
+            assert loopback.json() == {"packet": "a0", "bytes": 1}
+        else:
+            assert loopback.status_code == 403
         assert c.post("/api/v2/control/velocity", json={"actor": {"role": "admin"}}).status_code == 422
         assert (
             c.put("/api/v2/publishers/ros2", json={"enabled": "false", "revision": "1"}).status_code == 422
@@ -123,6 +130,59 @@ def test_roles(tmp_path, role, settings, motion):
                 == 400
             )
         assert services.admin.call.await_count == int(settings)
+
+
+def test_udp_loopback_packet_validation(tmp_path):
+    app, services = create(tmp_path)
+    app.state.sessions.accounts["admin"] = account(PASS, "admin")
+    with TestClient(app, base_url="http://localhost", headers=ORIGIN) as client:
+        path = "/api/v2/control/udp-loopback"
+        assert client.post(path, json={"packet": "00"}).status_code == 401
+        login(client, "admin")
+        assert (
+            client.post(path, json={"packet": "00"}, headers={"Origin": "http://other"}).status_code == 403
+        )
+        packet = "BADC" * 512
+        reply = client.post(path, json={"packet": packet})
+        assert reply.status_code == 200
+        assert reply.json() == {"packet": packet.lower(), "bytes": 1024}
+        for invalid in (
+            {"packet": ""},
+            {"packet": "0"},
+            {"packet": "abcd\n"},
+            {"packet": "0x00"},
+            {"packet": "ff 00"},
+            {"packet": "zz"},
+            {"packet": "00" * 1025},
+            {"packet": 42},
+            {"packet": "00", "host": "127.0.0.1"},
+            {"packet": "00", "port": 1234},
+        ):
+            reply = client.post(path, json=invalid)
+            assert reply.status_code == 422
+            assert reply.json()["error"]["code"] == "validation"
+        services.control.call.assert_not_awaited()
+        services.control_info.call.assert_not_awaited()
+        services.stop.call.assert_not_awaited()
+
+
+def test_udp_loopback_transport_errors(tmp_path, monkeypatch):
+    app, _ = create(tmp_path)
+    echo = AsyncMock()
+    monkeypatch.setattr(control, "_echo_local_udp", echo)
+    with TestClient(app, base_url="http://localhost", headers=ORIGIN) as client:
+        login(client, "operator")
+        path = "/api/v2/control/udp-loopback"
+        for error, status, code in (
+            (asyncio.TimeoutError, 504, "udp_loopback_timeout"),
+            (OSError, 503, "udp_loopback_failed"),
+            (None, 503, "udp_loopback_mismatch"),
+        ):
+            echo.side_effect = error
+            echo.return_value = b"\x11"
+            result = client.post(path, json={"packet": "00"})
+            assert result.status_code == status
+            assert result.json()["error"]["code"] == code
 
 
 def test_slow_ws_isolation():

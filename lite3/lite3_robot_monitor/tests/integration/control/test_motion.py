@@ -285,7 +285,7 @@ def test_feedback_binds_source_and_freshness():
         feedback.update(invalid, now)
         assert not feedback.ready(now)
     feedback.update(snapshot(now, epoch=4, age=300, gait=2), now)
-    assert feedback.ready(now) and not feedback.low_speed
+    assert feedback.ready(now) and feedback.gait == 2
     assert feedback.epoch == ("test", 4)
     assert not feedback.ready(now + 200_000_000)
     assert "超过有效期" in feedback.stale_reason()
@@ -388,6 +388,84 @@ def test_enable_drive_applies_modes_at_zero_and_waits_for_fresh_low_gait(tmp_pat
         # The site defaults invert the lateral axis to match the Lite3 direction calibration.
         assert output.packets[-3:] == list(velocity_packets((0.03, 0.04, 0.05)))
         authority.handle(USER, dict(envelope, action="velocity", seq=5, issued_ns=now, velocity=[0, 0, 0]))
+        assert output.packets[-3:] == list(velocity_packets(ZERO))
+    finally:
+        authority.close()
+
+
+def test_gait_switch_waits_for_new_matching_feedback(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        next_seq = 0
+
+        def command(action, **body):
+            nonlocal next_seq
+            next_seq += 1
+            return authority.handle(
+                USER,
+                dict(
+                    body,
+                    action=action,
+                    generation=grant["generation"],
+                    seq=next_seq,
+                    issued_ns=now,
+                    confirm=True,
+                ),
+            )
+
+        gaits = {
+            item["name"]
+            for item in authority.handle(USER, {"action": "presets"})
+            if item["group"] == "步态"
+        }
+        assert gaits == {
+            "平地低速",
+            "平地中速",
+            "平地高速",
+            "正常/匍匐",
+            "通用越障",
+            "抓地越障",
+            "高踏步越障",
+        }
+        command("heartbeat")
+        command("enable_drive")
+        now += 100_000_000
+        feedback.update(snapshot(now), now)
+        authority.tick()
+        assert authority.status(USER)["velocity_ready"]
+        output.packets.clear()
+        action = command("preset", name="高踏步越障")
+        assert not action["velocity_ready"] and action["gait"] == "平地低速"
+        assert output.packets == [
+            *velocity_packets(ZERO),
+            *preset_packets(BY_NAME["移动模式"]),
+            *preset_packets(BY_NAME["高踏步越障"]),
+            *preset_packets(BY_NAME["自主模式"]),
+        ]
+        feedback.update(snapshot(now, gait=13), now)
+        with pytest.raises(Problem, match="所选步态"):
+            command("velocity", velocity=[0.1, 0, 0])
+        now += 100_000_000
+        feedback.update(snapshot(now, gait=5), now)
+        assert not authority.status(USER)["velocity_ready"]
+        feedback.update(snapshot(now, gait=13), now)
+        assert authority.status(USER)["velocity_ready"]
+        command("velocity", velocity=[0.1, 0, 0])
+        with pytest.raises(Problem, match="先停止"):
+            command("preset", name="平地中速")
+        assert output.packets[-3:] == list(velocity_packets((0.1, 0, 0)))
+        now += 100_000_000
+        feedback.update(snapshot(now, gait=5), now)
+        authority.tick()
+        assert not authority.status(USER)["held"]
         assert output.packets[-3:] == list(velocity_packets(ZERO))
     finally:
         authority.close()
