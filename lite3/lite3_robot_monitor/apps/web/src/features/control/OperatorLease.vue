@@ -27,6 +27,10 @@ const ownership = computed(() => {
 const standingReady = computed(() => state.value?.feedback_ready && state.value.acquire_ready)
 const changing = computed(() => Boolean(state.value?.initializing || state.value?.performing))
 const modes = computed(() => presets.value.filter((preset) => preset.group === '模式'))
+const modeGroups = [
+  { label: '运动方式', names: ['原地模式', '移动模式'] },
+  { label: '速度指令来源', names: ['自主模式', '手动模式'] },
+]
 const gaits = computed(() => presets.value.filter((preset) => preset.group === '步态'))
 const crawlPresetName = '正常/匍匐'
 const gaitLabels = { [crawlPresetName]: '匍匐' }
@@ -51,7 +55,7 @@ const prompts = {
 type ConfirmAction = keyof typeof prompts
 const pending = shallowRef<{
   action: ConfirmAction | 'preset'
-  place: 'status' | 'gait' | 'gestures'
+  place: 'status' | 'mode' | 'gait' | 'gestures'
   label: string
   detail: string
   name?: string
@@ -71,14 +75,13 @@ const available = computed(() => {
     stand: interactive && current.stand_ready,
     sit: interactive && current.sit_ready,
     preset,
-    gait: preset && standingReady.value,
+    standingPreset: preset && standingReady.value,
   }
 })
 const choices = computed(() => {
   if (!available.value.preset) return []
   return [
-    ...(available.value.gait ? gaits.value : []),
-    ...(armed.value ? modes.value : []),
+    ...(available.value.standingPreset ? [...gaits.value, ...modes.value] : []),
     ...gestures.value.filter((preset) => readyGestures.value.includes(preset.name)),
   ]
 })
@@ -127,7 +130,7 @@ function previewPreset(preset: Preset) {
   zero()
   pending.value = {
     action: 'preset',
-    place: preset.group === '步态' ? 'gait' : preset.group === '动作' ? 'gestures' : 'status',
+    place: preset.group === '步态' ? 'gait' : preset.group === '动作' ? 'gestures' : 'mode',
     name: preset.name,
     label: '确认发送',
     detail:
@@ -319,11 +322,28 @@ function stop(action: 'stop' | 'estop') {
         </p>
         <details v-if="modes.length">
           <summary>运动模式</summary>
-          <Presets
-            :presets="modes"
-            :disabled="!!pending || !available.preset || !armed"
-            @choose="previewPreset"
-          />
+          <div class="stack">
+            <p class="small muted" role="status">
+              {{ available.standingPreset ? '可直接切换模式。选择步态会同时请求移动模式和自主模式。' : driveHint || '请先停止移动并等待机器人站稳。' }}
+            </p>
+            <div v-for="group in modeGroups" :key="group.label" class="flex wrap" role="group" :aria-label="group.label">
+              <span class="small muted">{{ group.label }}</span>
+              <Presets
+                :presets="modes.filter((option) => group.names.includes(option.name))"
+                :disabled="!!pending || !available.standingPreset"
+                @choose="previewPreset"
+              />
+            </div>
+            <ControlConfirmation
+              v-if="pending?.place === 'mode'"
+              :detail="pending.detail"
+              :label="pending.label"
+              :disabled="!canConfirm"
+              @cancel="pending = undefined"
+              @confirm="submitConfirmation"
+            />
+            <p v-else-if="state.last_reason?.startsWith('已发送「')" class="small" role="status">{{ state.last_reason }}</p>
+          </div>
         </details>
       </div>
     </template>
@@ -333,7 +353,7 @@ function stop(action: 'stop' | 'estop') {
       <h2>步态切换</h2>
     </div>
     <div class="stack">
-      <Presets :presets="gaits" :labels="gaitLabels" :disabled="!!pending || !available.gait" @choose="previewPreset" />
+      <Presets :presets="gaits" :labels="gaitLabels" :disabled="!!pending || !available.standingPreset" @choose="previewPreset" />
       <ControlConfirmation
         v-if="pending?.place === 'gait'"
         :detail="pending.detail"

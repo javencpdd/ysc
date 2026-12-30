@@ -533,7 +533,7 @@ class Authority:
         self._log(
             actor,
             "preset",
-            "已发送，等待或查看设备反馈",
+            self.last_reason if preset.group == "模式" else "已发送，等待或查看设备反馈",
             name=name,
             code=hex(preset.code),
             packets=[packet.hex() for packet in packets],
@@ -567,7 +567,11 @@ class Authority:
             lease.autonomous = False
             self.last_reason = "已发送匍匐切换指令，设备无独立匍匐回报"
             return packets
-        require(lease.armed, "disarmed", "尚未启动零速保持", 409)
+        if preset.group == "模式":
+            require(self.next_beat, "heartbeat", "请先开启心跳", 409)
+            self._require_drive_ready(now)
+        else:
+            require(lease.armed, "disarmed", "尚未启动零速保持", 409)
         if self.feedback is not None:
             require(name in LIVE_PRESETS, "preset", "当前实机未开放此预置指令", 403)
             require(self.feedback.stationary and self.velocity == ZERO, "moving", "请先停止移动", 409)
@@ -588,7 +592,10 @@ class Authority:
         elif name in ("手动模式", "原地模式"):
             lease.autonomous = False
             lease.drive_requested_at = 0
-        self._deliver(velocity_packets(ZERO) + packets)
+        # A standalone mode request never arms the joystick or selects a gait.
+        self._deliver(velocity_packets(ZERO) + packets if lease.armed else packets)
+        if preset.group == "模式":
+            self.last_reason = "已发送「" + name + "」指令，请现场确认切换结果"
         return packets
 
     def handle(self, actor, cmd):

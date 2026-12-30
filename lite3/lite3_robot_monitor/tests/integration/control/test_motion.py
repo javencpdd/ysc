@@ -864,3 +864,31 @@ def test_udp_merges_immediately_but_cannot_extend_other_inputs():
             assert feedback.timing(received + 5_000_000)["max_udp_age_ms"] == 5
         else:
             assert not feedback.fresh(received + 5_000_000)
+
+
+@pytest.mark.parametrize("name", ["原地模式", "移动模式", "自主模式", "手动模式"])
+def test_standalone_mode_before_gait(tmp_path, name):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now, pose=1), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        request = dict(generation=grant["generation"], issued_ns=now, confirm=True, action="preset", name=name)
+        with pytest.raises(Problem, match="心跳"):
+            authority.handle(USER, dict(request, seq=1))
+        authority.handle(USER, dict(request, action="heartbeat", seq=2))
+        with pytest.raises(Problem, match="站立"):
+            authority.handle(USER, dict(request, seq=3))
+        feedback.update(snapshot(now), now)
+        state = authority.handle(USER, dict(request, seq=4))
+        assert output.packets == [HEARTBEAT, *preset_packets(BY_NAME[name])]
+        assert name in state["last_reason"]
+        assert not state["armed"] and not state["velocity_ready"]
+        assert state["heartbeat_active"] and state["owned"]
+    finally:
+        authority.close()

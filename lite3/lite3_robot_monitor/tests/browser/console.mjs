@@ -338,6 +338,19 @@ try {
   assert.deepEqual(writesOnControl, [])
   await controller.getByRole('button', { name: '确认接管' }).click()
   await controller.getByRole('button', { name: '开启心跳' }).click()
+  const modes = controller.getByText('运动模式', { exact: true })
+  await modes.click()
+  for (const name of ['原地模式', '移动模式', '自主模式', '手动模式']) {
+    await controller.getByRole('button', { name, exact: true }).click()
+    const response = controller.waitForResponse((reply) => reply.url().endsWith('/control/preset'))
+    await controller.getByRole('button', { name: '确认发送', exact: true }).click()
+    const reply = await response
+    assert(reply.ok())
+    assert.equal(reply.request().postDataJSON().name, name)
+    assert(await drive.isDisabled())
+  }
+  await modes.click()
+  console.log('PASS four standalone modes before selecting a gait')
   await lowGait.click()
   const gaitConfirmation = controller.getByRole('group', { name: '确认运动操作' })
   const confirmGait = gaitConfirmation.getByRole('button', { name: '确认发送', exact: true })
@@ -348,7 +361,8 @@ try {
   assert((await controller.evaluate(() => window.telemetry.length)) > beforeConfirm + 20)
   assert(writesOnControl.filter((url) => url.endsWith('/renew')).length >= 4)
   assert(writesOnControl.filter((url) => url.endsWith('/heartbeat')).length === 1)
-  assert(!writesOnControl.some((url) => /\/(preset|enable_drive|arm|velocity|release)$/.test(url)))
+  assert.equal(writesOnControl.filter((url) => url.endsWith('/preset')).length, 4)
+  assert(!writesOnControl.some((url) => /\/(enable_drive|arm|velocity|release)$/.test(url)))
   const requestedGait = controller.waitForResponse((reply) => reply.url().endsWith('/control/preset'))
   await confirmGait.click()
   const gaitReply = await requestedGait
