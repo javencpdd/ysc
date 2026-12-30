@@ -1,0 +1,1165 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "robot_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,39}$"
+    },
+    "instance_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+    },
+    "source_epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "mono_ns": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preferred": {
+          "enum": [
+            "auto",
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "active": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "waiting",
+            "ready",
+            "partial",
+            "offline"
+          ]
+        }
+      },
+      "required": [
+        "preferred",
+        "active",
+        "reason",
+        "revision",
+        "age_ms",
+        "quality"
+      ]
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "imu": {
+          "$ref": "#/definitions/field_imu"
+        },
+        "odometry": {
+          "$ref": "#/definitions/field_odometry"
+        },
+        "joint_angle": {
+          "$ref": "#/definitions/field_joints"
+        },
+        "joint_velocity": {
+          "$ref": "#/definitions/field_joints"
+        },
+        "battery": {
+          "$ref": "#/definitions/field_battery"
+        },
+        "task_state": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "error_state": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "touch_down_and_stair_trot": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "basic_state": {
+          "$ref": "#/definitions/field_string"
+        },
+        "basic_state_code": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "gait_state": {
+          "$ref": "#/definitions/field_string"
+        },
+        "gait_state_code": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "policy_state": {
+          "$ref": "#/definitions/field_string"
+        },
+        "policy_state_code": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "motion_state": {
+          "$ref": "#/definitions/field_string"
+        },
+        "motion_state_code": {
+          "$ref": "#/definitions/field_integer"
+        },
+        "is_charging": {
+          "$ref": "#/definitions/field_boolean"
+        },
+        "is_robot_need_move": {
+          "$ref": "#/definitions/field_boolean"
+        },
+        "zero_position_flag": {
+          "$ref": "#/definitions/field_boolean"
+        },
+        "is_after_first_start": {
+          "$ref": "#/definitions/field_boolean"
+        },
+        "is_voice_ctrl_enable": {
+          "$ref": "#/definitions/field_boolean"
+        },
+        "velocity_body": {
+          "$ref": "#/definitions/field_velocity_body"
+        },
+        "ultrasound": {
+          "$ref": "#/definitions/field_ultrasound"
+        }
+      },
+      "required": [
+        "imu",
+        "odometry",
+        "joint_angle",
+        "joint_velocity",
+        "battery",
+        "task_state",
+        "error_state",
+        "touch_down_and_stair_trot",
+        "basic_state",
+        "basic_state_code",
+        "gait_state",
+        "gait_state_code",
+        "policy_state",
+        "policy_state_code",
+        "motion_state",
+        "motion_state_code",
+        "is_charging",
+        "is_robot_need_move",
+        "zero_position_flag",
+        "is_after_first_start",
+        "is_voice_ctrl_enable",
+        "velocity_body",
+        "ultrasound"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "robot_id",
+    "instance_id",
+    "source_epoch",
+    "seq",
+    "mono_ns",
+    "source",
+    "fields"
+  ],
+  "definitions": {
+    "imu": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "roll": {
+          "type": "number"
+        },
+        "pitch": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "roll_vel": {
+          "type": "number"
+        },
+        "pitch_vel": {
+          "type": "number"
+        },
+        "yaw_vel": {
+          "type": "number"
+        },
+        "x_acc": {
+          "type": "number"
+        },
+        "y_acc": {
+          "type": "number"
+        },
+        "z_acc": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "roll",
+        "pitch",
+        "yaw",
+        "roll_vel",
+        "pitch_vel",
+        "yaw_vel",
+        "x_acc",
+        "y_acc",
+        "z_acc"
+      ]
+    },
+    "odometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "yaw": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "yaw"
+          ]
+        },
+        "velocity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "yaw": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "yaw"
+          ]
+        }
+      },
+      "required": [
+        "position",
+        "velocity"
+      ]
+    },
+    "joints": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 12,
+      "maxItems": 12
+    },
+    "velocity_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "yaw"
+      ]
+    },
+    "ultrasound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "type": "number"
+        },
+        "backward": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "forward",
+        "backward"
+      ]
+    },
+    "field_imu": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/imu"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_odometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/odometry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_joints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/joints"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_battery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_integer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_string": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_boolean": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_velocity_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/velocity_body"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    },
+    "field_ultrasound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ultrasound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "via": {
+          "enum": [
+            null,
+            "ros2",
+            "ros1",
+            "sniff"
+          ]
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "enum": [
+            "fresh",
+            "unavailable",
+            "waiting",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "via",
+        "topic",
+        "origin",
+        "age_ms",
+        "ttl_ms",
+        "sample_seq",
+        "quality"
+      ]
+    }
+  }
+}

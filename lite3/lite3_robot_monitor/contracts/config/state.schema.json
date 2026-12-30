@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "preferred",
+    "auto_first",
+    "startup_seconds",
+    "stale_seconds",
+    "recovery_frames",
+    "main_ttl",
+    "status_ttl",
+    "push_hz",
+    "raw_history"
+  ],
+  "properties": {
+    "preferred": {
+      "enum": [
+        "auto",
+        "ros1",
+        "ros2",
+        "sniff"
+      ]
+    },
+    "auto_first": {
+      "enum": [
+        "ros1",
+        "ros2"
+      ]
+    },
+    "startup_seconds": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 30
+    },
+    "stale_seconds": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 60
+    },
+    "recovery_frames": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "main_ttl": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 10
+    },
+    "status_ttl": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 20
+    },
+    "push_hz": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "raw_history": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 40
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "lite3-monitor-web",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "types": "openapi-typescript ../../contracts/http/openapi.yaml -o src/shared/api/generated/v2.ts",
+    "check": "vue-tsc --noEmit",
+    "build": "npm run check && vite build",
+    "test": "vitest run",
+    "format": "prettier --write src tests"
+  },
+  "dependencies": {
+    "lucide-vue-next": "^0.544.0",
+    "vue": "^3.5.22",
+    "vue-router": "^4.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^26.1.0",
+    "openapi-typescript": "^7.9.1",
+    "playwright-core": "^1.55.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.2",
+    "vite": "^6.4.1",
+    "vitest": "^3.2.4",
+    "vue-tsc": "^3.1.0"
+  }
+}

@@ -1,0 +1,33 @@
+[Unit]
+Description=Lite3 gateway (%i)
+PartOf=lite3-monitor@%i.target
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=6
+
+[Service]
+Type=simple
+User=lite3-gateway
+Group=lite3-ipc
+SupplementaryGroups=lite3-gateway
+RuntimeDirectory=lite3-monitor/%i/gateway
+RuntimeDirectoryMode=0750
+ExecStart=/opt/lite3-monitor/current/bin/launch gateway %i
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+KillMode=mixed
+UMask=0027
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=

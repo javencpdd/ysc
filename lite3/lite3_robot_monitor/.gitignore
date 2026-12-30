@@ -5,13 +5,20 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 
-# Node
-frontend/node_modules/
-frontend/dist/
-
 # 本地运行产物与配置
 *.log
 .env
 .env.local
 
 .joycode/
+
+# V2 开发、构建与现场运行数据
+/out/
+**/build/
+*.tsbuildinfo
+*.whl
+.pytest_cache/
+.env.*.local
+coverage/
+
+.ruff_cache/

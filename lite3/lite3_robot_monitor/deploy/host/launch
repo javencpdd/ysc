@@ -1,0 +1,27 @@
+#!/bin/bash
+# Resolve once, before Python imports anything. Updates never mix two releases.
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+service=${1:?service}
+robot=${2:?robot id}
+[[ "$robot" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$ ]] || exit 64
+case "$service" in
+    capture|control|state|gateway|video|publishd) entry=("lite3_$service") ;;
+    ros1-bridge|ros2-bridge) entry=(lite3_ros_adapter.bridge_service "${service%-bridge}") ;;
+    *) exit 64 ;;
+esac
+
+export LITE3_ROOT="$root" LITE3_PRODUCTION=1
+export LITE3_CONFIG_DIR="/etc/lite3-monitor/$robot"
+export LITE3_RUN_DIR="/run/lite3-monitor/$robot"
+export LITE3_DATA_DIR="/var/lib/lite3-monitor/$robot"
+export HOME="$LITE3_RUN_DIR/$service" XDG_CACHE_HOME="$LITE3_RUN_DIR/$service/cache"
+export PYTHONNOUSERSITE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export LANG=C.UTF-8 PYTHONPATH="$root/env/$service:$root/env/common"
+export ROS_LOG_DIR="$HOME/log"
+if [[ "$service" == video ]]; then
+    export GI_TYPELIB_PATH="$root/env/girepository"
+    export GST_REGISTRY="$XDG_CACHE_HOME/gstreamer-registry.bin"
+fi
+cd "$root"
+exec /usr/bin/python3 -s -B -u -m "${entry[@]}"

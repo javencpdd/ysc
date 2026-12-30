@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lite3-contracts"
+version = "2.0.0"
+requires-python = ">=3.8"
+dependencies = ["jsonschema>=4.17,<5", "lite3-protocol==2.0.0"]
+
+[tool.setuptools.packages.find]
+include = ["lite3_contracts*"]

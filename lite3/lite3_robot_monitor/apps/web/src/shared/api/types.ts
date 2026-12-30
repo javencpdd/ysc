@@ -1,0 +1,23 @@
+import type { components } from './generated/v2'
+
+type Api = components['schemas']
+export type User = Api['User']
+export type Snapshot = Api['Snapshot']
+export type Fields = Snapshot['fields']
+export type Mode = Api['Sources']['preferred']
+export type Sources = Api['Sources']
+export type Publishers = Api['Publishers']
+export type Publisher = Api['Publisher']
+export type Version = 'ros1' | 'ros2'
+export type Live = Api['Live']
+export type Control = Api['Control']
+export type Preset = Api['Preset']
+export type Cmd = Api['Command']
+export type Profile = Api['Profile']
+export type Camera = Api['Camera']
+export type View = Api['View']
+export type ServiceReport = Api['ServiceReport']
+export type Health = Api['Health']
+export type Diagnostics = Api['Diagnostics']
+export type RawFrames = Api['RawFrames']
+export type AuditRow = Api['AuditRow']

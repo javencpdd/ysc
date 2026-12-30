@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "commissioned",
+    "port",
+    "lease_seconds",
+    "velocity_seconds",
+    "heartbeat_seconds",
+    "limits",
+    "invert"
+  ],
+  "properties": {
+    "commissioned": {
+      "type": "boolean"
+    },
+    "port": {
+      "const": 43893
+    },
+    "lease_seconds": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "velocity_seconds": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 0.5
+    },
+    "heartbeat_seconds": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.4
+    },
+    "limits": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": [
+        {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 0.5
+        },
+        {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1.5
+        }
+      ]
+    },
+    "invert": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "boolean"
+      }
+    }
+  }
+}

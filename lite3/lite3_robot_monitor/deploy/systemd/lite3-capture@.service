@@ -1,0 +1,33 @@
+[Unit]
+Description=Lite3 capture (%i)
+PartOf=lite3-monitor@%i.target
+StartLimitIntervalSec=60
+StartLimitBurst=6
+
+[Service]
+Type=simple
+User=lite3-capture
+Group=lite3-ipc
+SupplementaryGroups=lite3-capture
+RuntimeDirectory=lite3-monitor/%i/capture
+RuntimeDirectoryMode=0750
+ExecStart=/opt/lite3-monitor/current/bin/launch capture %i
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+KillMode=mixed
+UMask=0027
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_PACKET
+CapabilityBoundingSet=CAP_NET_RAW
+AmbientCapabilities=CAP_NET_RAW

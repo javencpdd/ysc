@@ -1,0 +1,10 @@
+# Same HTTP runtime as the Python 3.8 device. Development requires Python >=3.10.
+-r ../../deploy/packaging/locks/common-py38.txt
+-r ../../deploy/packaging/locks/gateway-py38.txt
+-r ../../deploy/packaging/locks/video-py38.txt
+pytest==8.3.5
+httpx==0.28.1
+PyYAML==6.0.3
+ruff==0.12.12
+wheel==0.45.1
+setuptools==75.3.2

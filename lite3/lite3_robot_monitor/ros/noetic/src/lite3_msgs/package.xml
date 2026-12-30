@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lite3_msgs</name>
+  <version>2.0.0</version>
+  <description>Lite3 telemetry interface</description>
+  <maintainer email="maintainer@localhost.local">Lite3 Monitor</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <exec_depend>message_runtime</exec_depend>
+
+</package>

@@ -1,0 +1,15 @@
+{
+  "rate_hz": 10,
+  "setup": {
+    "ros1": "/opt/ros/noetic/setup.bash",
+    "ros2": "/opt/ros/foxy/setup.bash"
+  },
+  "topics": {
+    "imu": "/imu/data",
+    "odom": "/leg_odom2",
+    "joints": "/joint_states"
+  },
+  "native": false,
+  "status_input": "json",
+  "startup_seconds": 12
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "interface",
+    "port",
+    "demand_ttl",
+    "rate_hz",
+    "include_raw"
+  ],
+  "properties": {
+    "interface": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 250,
+      "pattern": "^[a-zA-Z0-9_.-]{1,15}$"
+    },
+    "port": {
+      "const": 43897
+    },
+    "demand_ttl": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 5
+    },
+    "rate_hz": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 50
+    },
+    "include_raw": {
+      "type": "boolean"
+    }
+  }
+}

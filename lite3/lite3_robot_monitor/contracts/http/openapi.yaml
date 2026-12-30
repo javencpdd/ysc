@@ -1,0 +1,2050 @@
+openapi: 3.1.0
+info:
+  title: Lite3 Robot Monitor
+  version: 2.0.0
+paths:
+  /api/v2/auth/login:
+    post:
+      tags:
+      - session
+      summary: Login
+      operationId: login_api_v2_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+  /api/v2/auth/guest:
+    post:
+      tags:
+      - session
+      summary: Guest
+      operationId: guest_api_v2_auth_guest_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+  /api/v2/auth/session:
+    get:
+      tags:
+      - session
+      summary: Current
+      operationId: current_api_v2_auth_session_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/auth/logout:
+    post:
+      tags:
+      - session
+      summary: Logout
+      operationId: logout_api_v2_auth_logout_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OK'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/live:
+    get:
+      tags:
+      - health
+      summary: Live
+      operationId: live_api_v2_live_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Live'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+  /api/v2/health:
+    get:
+      tags:
+      - health
+      summary: Health
+      operationId: health_api_v2_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/snapshot:
+    get:
+      tags:
+      - telemetry
+      summary: Snapshot
+      operationId: snapshot_api_v2_snapshot_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/diagnostics:
+    get:
+      tags:
+      - telemetry
+      summary: Diagnostics
+      operationId: diagnostics_api_v2_diagnostics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Diagnostics'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: &id001
+          type: string
+        in: header
+  /api/v2/diagnostics/raw:
+    get:
+      tags:
+      - telemetry
+      summary: Raw
+      operationId: raw_api_v2_diagnostics_raw_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RawFrames'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+    delete:
+      tags:
+      - telemetry
+      summary: Clear Raw
+      operationId: clear_raw_api_v2_diagnostics_raw_delete
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OK'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+  /api/v2/sources:
+    get:
+      tags:
+      - sources
+      summary: Sources
+      operationId: sources_api_v2_sources_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sources'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/sources/preference:
+    put:
+      tags:
+      - sources
+      summary: Preference
+      operationId: preference_api_v2_sources_preference_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preference'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sources'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+  /api/v2/publishers:
+    get:
+      tags:
+      - publishers
+      summary: Publishers
+      operationId: publishers_api_v2_publishers_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Publishers'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+  /api/v2/publishers/{version}:
+    put:
+      tags:
+      - publishers
+      summary: Set Publisher
+      operationId: set_publisher_api_v2_publishers__version__put
+      parameters:
+      - name: version
+        in: path
+        required: true
+        schema:
+          enum:
+          - ros1
+          - ros2
+          type: string
+          title: Version
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Toggle'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Publisher'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/control/{category}:
+    get:
+      tags:
+      - control
+      summary: Query Control
+      operationId: query_control_api_v2_control__category__get
+      parameters:
+      - name: category
+        in: path
+        required: true
+        schema:
+          enum:
+          - status
+          - audit
+          - presets
+          type: string
+          title: Category
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/Control'
+                - type: array
+                  items:
+                    $ref: '#/components/schemas/Preset'
+                - type: array
+                  items:
+                    $ref: '#/components/schemas/AuditRow'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/control/{action}:
+    post:
+      tags:
+      - control
+      summary: Control Action
+      operationId: control_action_api_v2_control__action__post
+      parameters:
+      - name: action
+        in: path
+        required: true
+        schema:
+          enum:
+          - stop
+          - estop
+          - clear_estop
+          - acquire
+          - arm
+          - renew
+          - release
+          - preset
+          - velocity
+          type: string
+          title: Action
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Control'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/video/cameras:
+    get:
+      tags:
+      - video
+      summary: Cameras
+      operationId: cameras_api_v2_video_cameras_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Camera'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+  /api/v2/video/sessions:
+    post:
+      tags:
+      - video
+      summary: Create
+      operationId: create_api_v2_video_sessions_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateView'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/View'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+  /api/v2/video/sessions/{sid}:
+    get:
+      tags:
+      - video
+      summary: Status
+      operationId: status_api_v2_video_sessions__sid__get
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sid
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/View'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+      - video
+      summary: Change
+      operationId: change_api_v2_video_sessions__sid__patch
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sid
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeView'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/View'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - video
+      summary: Stop
+      operationId: stop_api_v2_video_sessions__sid__delete
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sid
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OK'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v2/video/sessions/{sid}/renew:
+    post:
+      tags:
+      - video
+      summary: Renew
+      operationId: renew_api_v2_video_sessions__sid__renew_post
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sid
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/View'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    ChangeView:
+      properties:
+        profile_id:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Profile Id
+        revision:
+          type: integer
+          maximum: 2147483648.0
+          minimum: 1.0
+          title: Revision
+      additionalProperties: false
+      type: object
+      required:
+      - profile_id
+      - revision
+      title: ChangeView
+    Command:
+      properties:
+        generation:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Generation
+        seq:
+          anyOf:
+          - type: integer
+            maximum: 9007199254740991.0
+            minimum: 1.0
+          - type: 'null'
+          title: Seq
+        issued_ns:
+          anyOf:
+          - type: integer
+            exclusiveMaximum: 9.223372036854776e+18
+            minimum: 0.0
+          - type: 'null'
+          title: Issued Ns
+        confirm:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Confirm
+        name:
+          anyOf:
+          - type: string
+            maxLength: 60
+          - type: 'null'
+          title: Name
+        velocity:
+          anyOf:
+          - items:
+              type: number
+            type: array
+            maxItems: 3
+            minItems: 3
+          - type: 'null'
+          title: Velocity
+      additionalProperties: false
+      type: object
+      title: Command
+    CreateView:
+      properties:
+        camera_id:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Camera Id
+        profile_id:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Profile Id
+        request_id:
+          type: string
+          maxLength: 80
+          minLength: 8
+          title: Request Id
+      additionalProperties: false
+      type: object
+      required:
+      - camera_id
+      - profile_id
+      - request_id
+      title: CreateView
+    Credentials:
+      properties:
+        name:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Name
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - password
+      title: Credentials
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    Preference:
+      properties:
+        preferred:
+          type: string
+          enum:
+          - auto
+          - ros1
+          - ros2
+          - sniff
+          title: Preferred
+        revision:
+          type: string
+          maxLength: 72
+          minLength: 1
+          title: Revision
+      additionalProperties: false
+      type: object
+      required:
+      - preferred
+      - revision
+      title: Preference
+    Toggle:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+        revision:
+          type: string
+          maxLength: 72
+          minLength: 1
+          title: Revision
+      additionalProperties: false
+      type: object
+      required:
+      - enabled
+      - revision
+      title: Toggle
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    imu:
+      type: object
+      additionalProperties: false
+      properties:
+        roll:
+          type: number
+        pitch:
+          type: number
+        yaw:
+          type: number
+        roll_vel:
+          type: number
+        pitch_vel:
+          type: number
+        yaw_vel:
+          type: number
+        x_acc:
+          type: number
+        y_acc:
+          type: number
+        z_acc:
+          type: number
+      required:
+      - roll
+      - pitch
+      - yaw
+      - roll_vel
+      - pitch_vel
+      - yaw_vel
+      - x_acc
+      - y_acc
+      - z_acc
+    odometry:
+      type: object
+      additionalProperties: false
+      properties:
+        position:
+          type: object
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            y:
+              type: number
+            yaw:
+              type: number
+          required:
+          - x
+          - y
+          - yaw
+        velocity:
+          type: object
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            y:
+              type: number
+            yaw:
+              type: number
+          required:
+          - x
+          - y
+          - yaw
+      required:
+      - position
+      - velocity
+    joints:
+      type: array
+      items:
+        type: number
+      minItems: 12
+      maxItems: 12
+    velocity_body:
+      type: object
+      additionalProperties: false
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+        yaw:
+          type: number
+      required:
+      - x
+      - y
+      - yaw
+    ultrasound:
+      type: object
+      additionalProperties: false
+      properties:
+        forward:
+          type: number
+        backward:
+          type: number
+      required:
+      - forward
+      - backward
+    field_imu:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - $ref: '#/components/schemas/imu'
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_odometry:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - $ref: '#/components/schemas/odometry'
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_joints:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - $ref: '#/components/schemas/joints'
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_battery:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 100
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_integer:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_string:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - type: string
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_boolean:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_velocity_body:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - $ref: '#/components/schemas/velocity_body'
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    field_ultrasound:
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - $ref: '#/components/schemas/ultrasound'
+          - type: 'null'
+        unit:
+          type: string
+        via:
+          enum:
+          - null
+          - ros2
+          - ros1
+          - sniff
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+        origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+        age_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        ttl_ms:
+          type: integer
+          minimum: 1
+        sample_seq:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        quality:
+          enum:
+          - fresh
+          - unavailable
+          - waiting
+          - stale
+      required:
+      - value
+      - unit
+      - via
+      - topic
+      - origin
+      - age_ms
+      - ttl_ms
+      - sample_seq
+      - quality
+    Snapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        schema_version:
+          const: 2
+        robot_id:
+          type: string
+          pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,39}$
+        instance_id:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+        source_epoch:
+          type: integer
+          minimum: 0
+        seq:
+          type: integer
+          minimum: 1
+        mono_ns:
+          type: integer
+          minimum: 1
+        source:
+          type: object
+          additionalProperties: false
+          properties:
+            preferred:
+              enum:
+              - auto
+              - ros2
+              - ros1
+              - sniff
+            active:
+              enum:
+              - null
+              - ros2
+              - ros1
+              - sniff
+            reason:
+              type: string
+            revision:
+              type: string
+            age_ms:
+              anyOf:
+              - type: integer
+                minimum: 0
+              - type: 'null'
+            quality:
+              enum:
+              - waiting
+              - ready
+              - partial
+              - offline
+          required:
+          - preferred
+          - active
+          - reason
+          - revision
+          - age_ms
+          - quality
+        fields:
+          type: object
+          additionalProperties: false
+          properties:
+            imu:
+              $ref: '#/components/schemas/field_imu'
+            odometry:
+              $ref: '#/components/schemas/field_odometry'
+            joint_angle:
+              $ref: '#/components/schemas/field_joints'
+            joint_velocity:
+              $ref: '#/components/schemas/field_joints'
+            battery:
+              $ref: '#/components/schemas/field_battery'
+            task_state:
+              $ref: '#/components/schemas/field_integer'
+            error_state:
+              $ref: '#/components/schemas/field_integer'
+            touch_down_and_stair_trot:
+              $ref: '#/components/schemas/field_integer'
+            basic_state:
+              $ref: '#/components/schemas/field_string'
+            basic_state_code:
+              $ref: '#/components/schemas/field_integer'
+            gait_state:
+              $ref: '#/components/schemas/field_string'
+            gait_state_code:
+              $ref: '#/components/schemas/field_integer'
+            policy_state:
+              $ref: '#/components/schemas/field_string'
+            policy_state_code:
+              $ref: '#/components/schemas/field_integer'
+            motion_state:
+              $ref: '#/components/schemas/field_string'
+            motion_state_code:
+              $ref: '#/components/schemas/field_integer'
+            is_charging:
+              $ref: '#/components/schemas/field_boolean'
+            is_robot_need_move:
+              $ref: '#/components/schemas/field_boolean'
+            zero_position_flag:
+              $ref: '#/components/schemas/field_boolean'
+            is_after_first_start:
+              $ref: '#/components/schemas/field_boolean'
+            is_voice_ctrl_enable:
+              $ref: '#/components/schemas/field_boolean'
+            velocity_body:
+              $ref: '#/components/schemas/field_velocity_body'
+            ultrasound:
+              $ref: '#/components/schemas/field_ultrasound'
+          required:
+          - imu
+          - odometry
+          - joint_angle
+          - joint_velocity
+          - battery
+          - task_state
+          - error_state
+          - touch_down_and_stair_trot
+          - basic_state
+          - basic_state_code
+          - gait_state
+          - gait_state_code
+          - policy_state
+          - policy_state_code
+          - motion_state
+          - motion_state_code
+          - is_charging
+          - is_robot_need_move
+          - zero_position_flag
+          - is_after_first_start
+          - is_voice_ctrl_enable
+          - velocity_body
+          - ultrasound
+      required:
+      - schema_version
+      - robot_id
+      - instance_id
+      - source_epoch
+      - seq
+      - mono_ns
+      - source
+      - fields
+    TopicStats:
+      type: object
+      properties:
+        total: &id002
+          type: integer
+        skipped: *id002
+        hz: &id003
+          type: number
+        age_ms:
+          anyOf:
+          - *id002
+          - type: 'null'
+        p95_ingest_ms:
+          anyOf:
+          - *id003
+          - type: 'null'
+        last_seq: *id002
+      required:
+      - total
+      - skipped
+      - hz
+      - age_ms
+      - p95_ingest_ms
+      - last_seq
+      additionalProperties: false
+    InputStats:
+      type: object
+      properties:
+        fresh: &id004
+          type: boolean
+        age_ms: &id006
+          anyOf:
+          - *id002
+          - type: 'null'
+        recovery: *id002
+        restarts: *id002
+        invalid: &id007
+          type: object
+          additionalProperties: *id002
+        epoch:
+          anyOf:
+          - *id001
+          - type: 'null'
+        topics:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TopicStats'
+        upstream:
+          anyOf:
+          - type: object
+            properties:
+              epoch: *id001
+              seq: *id002
+            required:
+            - epoch
+            - seq
+            additionalProperties: false
+          - type: 'null'
+      required:
+      - fresh
+      - age_ms
+      - recovery
+      - restarts
+      - invalid
+      - epoch
+      - topics
+      - upstream
+      additionalProperties: false
+    EventRow:
+      type: object
+      properties:
+        id: *id002
+        at_ns: *id002
+        actor: *id001
+        source:
+          anyOf:
+          - *id001
+          - type: 'null'
+        reason: *id001
+        epoch: *id002
+        age_ms: *id002
+      required:
+      - id
+      - at_ns
+      - actor
+      - source
+      - reason
+      - epoch
+      - age_ms
+      additionalProperties: false
+    ServiceReport:
+      type: object
+      properties:
+        state: *id001
+        detail: *id001
+        age_ms:
+          anyOf:
+          - *id002
+          - type: 'null'
+        epoch: *id001
+        metrics:
+          type: object
+          additionalProperties: {}
+      required:
+      - state
+      - detail
+      - age_ms
+      additionalProperties: false
+    GatewayStats:
+      type: object
+      properties:
+        viewers: *id002
+        frames: *id002
+        replaced: *id002
+        write_timeouts: *id002
+        read_errors: *id002
+        hz: *id003
+        p95_encode_ms:
+          anyOf:
+          - *id003
+          - type: 'null'
+        p95_send_ms:
+          anyOf:
+          - *id003
+          - type: 'null'
+        p95_age_ms:
+          anyOf:
+          - *id003
+          - type: 'null'
+        queues:
+          type: array
+          items:
+            type: object
+            properties:
+              depth: *id002
+              replaced: *id002
+              frames: *id002
+            required:
+            - depth
+            - replaced
+            - frames
+            additionalProperties: false
+      required:
+      - viewers
+      - frames
+      - replaced
+      - write_timeouts
+      - read_errors
+      - hz
+      - p95_encode_ms
+      - p95_send_ms
+      - p95_age_ms
+      - queues
+      additionalProperties: false
+    Health:
+      type: object
+      properties:
+        alive: *id004
+        build: *id001
+        robot_id: *id001
+        ready: *id004
+        active:
+          anyOf:
+          - *id001
+          - type: 'null'
+        services: &id005
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ServiceReport'
+        instance: *id001
+        capture_error:
+          anyOf:
+          - *id001
+          - type: 'null'
+        error: *id001
+      required:
+      - alive
+      - build
+      - robot_id
+      - ready
+      - active
+      - services
+      additionalProperties: false
+    Diagnostics:
+      type: object
+      properties:
+        inputs:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/InputStats'
+        services: *id005
+        source:
+          $ref: '#/components/schemas/Sources'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventRow'
+        event_gap: *id002
+        capture_error:
+          anyOf:
+          - *id001
+          - type: 'null'
+        gateway:
+          $ref: '#/components/schemas/GatewayStats'
+      required:
+      - inputs
+      - services
+      - source
+      - events
+      - event_gap
+      - capture_error
+      - gateway
+      additionalProperties: false
+    RawFrames:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              code: *id001
+              data: *id001
+              seq: *id002
+              age_ms: *id002
+            required:
+            - code
+            - data
+            - seq
+            - age_ms
+            additionalProperties: false
+        overwritten: *id002
+      required:
+      - rows
+      - overwritten
+      additionalProperties: false
+    AuditRow:
+      type: object
+      properties:
+        id: *id002
+        ts: *id003
+        actor: *id001
+        action: *id001
+        result: *id001
+      required:
+      - id
+      - ts
+      - actor
+      - action
+      - result
+      additionalProperties: true
+    User:
+      type: object
+      properties:
+        name: *id001
+        role:
+          enum:
+          - ops
+          - operator
+          - viewer
+          - admin
+        video: *id004
+        robot_id: *id001
+        build: *id001
+        expires_in: *id002
+      required:
+      - name
+      - role
+      - video
+      - robot_id
+      - build
+      - expires_in
+      additionalProperties: false
+    Publisher:
+      type: object
+      properties:
+        version: *id001
+        enabled: *id004
+        revision: *id001
+        state: *id001
+        detail: *id001
+        pid:
+          anyOf:
+          - *id002
+          - type: 'null'
+        topics:
+          type: object
+          additionalProperties: *id001
+        sent: *id002
+        replaced: *id002
+        dropped: *id002
+        failures: *id002
+        age_ms:
+          anyOf:
+          - *id002
+          - type: 'null'
+      required:
+      - version
+      - enabled
+      - revision
+      - state
+      - detail
+      - pid
+      - topics
+      - sent
+      - replaced
+      - dropped
+      - failures
+      - age_ms
+      additionalProperties: false
+    Publishers:
+      type: object
+      properties:
+        ros1:
+          $ref: '#/components/schemas/Publisher'
+        ros2:
+          $ref: '#/components/schemas/Publisher'
+      required:
+      - ros1
+      - ros2
+      additionalProperties: false
+    Sources:
+      type: object
+      properties:
+        preferred:
+          enum:
+          - auto
+          - ros1
+          - ros2
+          - sniff
+        active:
+          anyOf:
+          - *id001
+          - type: 'null'
+        revision: *id001
+        reason: *id001
+        epoch: *id002
+        order:
+          type: array
+          items: *id001
+        candidates:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              fresh: *id004
+              age_ms: *id006
+              recovery: *id002
+              restarts: *id002
+              invalid: *id007
+            required:
+            - fresh
+            - age_ms
+            - recovery
+            - restarts
+            - invalid
+            additionalProperties: false
+      required:
+      - preferred
+      - active
+      - revision
+      - reason
+      - epoch
+      - order
+      - candidates
+      additionalProperties: false
+    Control:
+      type: object
+      properties:
+        commissioned: *id004
+        robot_id: *id001
+        interlock_valid: *id004
+        locked: *id004
+        audit_ok: *id004
+        owned: *id004
+        held: *id004
+        armed: *id004
+        owner:
+          anyOf:
+          - *id001
+          - type: 'null'
+        remaining_ms: *id002
+        clock_ns: *id002
+        limits:
+          type: array
+          items: *id003
+        invert:
+          type: array
+          items: *id004
+        velocity:
+          type: array
+          items: *id003
+        last_reason: *id001
+        last_stop:
+          anyOf:
+          - type: object
+            properties:
+              zero_sent: *id002
+              stop_sent: *id002
+              confirmed:
+                anyOf:
+                - *id004
+                - type: 'null'
+              persisted: *id004
+            required:
+            - zero_sent
+            - stop_sent
+            - confirmed
+            - persisted
+            additionalProperties: false
+          - type: 'null'
+        sent: *id002
+        failed: *id002
+        generation: *id001
+      required:
+      - commissioned
+      - robot_id
+      - interlock_valid
+      - locked
+      - audit_ok
+      - owned
+      - held
+      - armed
+      - owner
+      - remaining_ms
+      - clock_ns
+      - limits
+      - invert
+      - velocity
+      - last_reason
+      - last_stop
+      - sent
+      - failed
+      additionalProperties: false
+    Preset:
+      type: object
+      properties:
+        name: *id001
+        code: *id002
+        value: *id002
+        group: *id001
+        note: *id001
+        danger: *id004
+      required:
+      - name
+      - code
+      - value
+      - group
+      - note
+      - danger
+      additionalProperties: false
+    Profile:
+      type: object
+      properties:
+        id: *id001
+        fps: *id002
+        width: *id002
+        height: *id002
+        bitrate: *id002
+      required:
+      - id
+      - fps
+      - width
+      - height
+      - bitrate
+      additionalProperties: false
+    Camera:
+      type: object
+      properties:
+        enabled: *id004
+        camera_id: *id001
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Profile'
+        default_profile: *id001
+        max_viewers: *id002
+        max_branches: *id002
+        viewers: *id002
+        branches:
+          type: array
+          items: *id001
+        detail: *id001
+        lease_seconds: *id003
+      required:
+      - enabled
+      - camera_id
+      - profiles
+      - default_profile
+      - max_viewers
+      - max_branches
+      - viewers
+      - branches
+      - detail
+      - lease_seconds
+      additionalProperties: false
+    View:
+      type: object
+      properties:
+        sid: *id001
+        revision: *id002
+        profile_id: *id001
+        expires_ms: *id002
+        state: *id001
+        detail: *id001
+        metrics:
+          type: object
+          additionalProperties: {}
+      required:
+      - sid
+      - revision
+      - profile_id
+      - expires_ms
+      - state
+      - detail
+      - metrics
+      additionalProperties: false
+    Live:
+      type: object
+      properties:
+        alive: *id004
+        robot_id: *id001
+        build: *id001
+        allow_guest: *id004
+      required:
+      - alive
+      - robot_id
+      - build
+      - allow_guest
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            detail: *id001
+            status: *id002
+            code: *id001
+          required:
+          - detail
+          - status
+          - code
+          additionalProperties: false
+      required:
+      - error
+      additionalProperties: false
+    OK:
+      type: object
+      properties:
+        ok: *id004
+      required:
+      - ok
+      additionalProperties: false
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: lite3_monitor
+security:
+- Session: []

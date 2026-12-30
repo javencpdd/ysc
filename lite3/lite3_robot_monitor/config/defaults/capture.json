@@ -1,0 +1,7 @@
+{
+  "interface": "eth0",
+  "port": 43897,
+  "demand_ttl": 0.6,
+  "rate_hz": 20,
+  "include_raw": true
+}

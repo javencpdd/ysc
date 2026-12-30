@@ -1,0 +1,7 @@
+[Unit]
+Description=Lite3 Robot Monitor V2 (%i)
+Wants=lite3-control@%i.service lite3-capture@%i.service lite3-state@%i.service lite3-ros1-bridge@%i.service lite3-ros2-bridge@%i.service lite3-publishd@%i.service lite3-gateway@%i.service lite3-video@%i.service
+After=network.target
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lite3-video"
+version = "2.0.0"
+requires-python = ">=3.8"
+dependencies = ["lite3-contracts==2.0.0","lite3-ipc==2.0.0","aioice==0.9.0"]
+
+[tool.setuptools.packages.find]
+include = ["lite3_video*"]

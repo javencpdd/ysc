@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lite3_ros1</name>
+  <version>2.0.0</version>
+  <description>Lite3 telemetry bridge and status publisher</description>
+  <maintainer email="maintainer@localhost.local">Lite3 Monitor</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <exec_depend>lite3_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>rospy</exec_depend>
+
+</package>

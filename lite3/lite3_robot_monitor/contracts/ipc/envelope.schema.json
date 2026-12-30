@@ -1,0 +1,415 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "robot_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,39}$"
+    },
+    "producer_id": {
+      "enum": [
+        "ros2",
+        "ros1",
+        "sniff"
+      ]
+    },
+    "producer_epoch": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "topic": {
+      "type": "string"
+    },
+    "received_mono_ns": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_stamp": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payload": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "imu": {
+              "$ref": "#/definitions/imu"
+            }
+          },
+          "required": [
+            "imu"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "odometry": {
+              "$ref": "#/definitions/odometry"
+            }
+          },
+          "required": [
+            "odometry"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "joint_angle": {
+              "$ref": "#/definitions/joints"
+            }
+          },
+          "required": [
+            "joint_angle"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "joint_velocity": {
+              "$ref": "#/definitions/joints"
+            }
+          },
+          "required": [
+            "joint_velocity"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "joint_angle": {
+              "$ref": "#/definitions/joints"
+            },
+            "joint_velocity": {
+              "$ref": "#/definitions/joints"
+            }
+          },
+          "required": [
+            "joint_angle",
+            "joint_velocity"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "$ref": "#/definitions/status"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "$ref": "#/definitions/status"
+            },
+            "upstream": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "epoch": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "epoch",
+                "seq"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "upstream"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "imu": {
+              "$ref": "#/definitions/imu"
+            },
+            "odometry": {
+              "$ref": "#/definitions/odometry"
+            },
+            "status": {
+              "$ref": "#/definitions/status"
+            }
+          },
+          "required": [
+            "imu",
+            "odometry",
+            "status"
+          ]
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "robot_id",
+    "producer_id",
+    "producer_epoch",
+    "seq",
+    "topic",
+    "received_mono_ns",
+    "source_stamp",
+    "payload"
+  ],
+  "definitions": {
+    "imu": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "roll": {
+          "type": "number"
+        },
+        "pitch": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "roll_vel": {
+          "type": "number"
+        },
+        "pitch_vel": {
+          "type": "number"
+        },
+        "yaw_vel": {
+          "type": "number"
+        },
+        "x_acc": {
+          "type": "number"
+        },
+        "y_acc": {
+          "type": "number"
+        },
+        "z_acc": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "roll",
+        "pitch",
+        "yaw",
+        "roll_vel",
+        "pitch_vel",
+        "yaw_vel",
+        "x_acc",
+        "y_acc",
+        "z_acc"
+      ]
+    },
+    "odometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "yaw": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "yaw"
+          ]
+        },
+        "velocity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "yaw": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "yaw"
+          ]
+        }
+      },
+      "required": [
+        "position",
+        "velocity"
+      ]
+    },
+    "joints": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 12,
+      "maxItems": 12
+    },
+    "velocity_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "yaw"
+      ]
+    },
+    "ultrasound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "type": "number"
+        },
+        "backward": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "forward",
+        "backward"
+      ]
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "battery": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "task_state": {
+          "type": "integer"
+        },
+        "error_state": {
+          "type": "integer"
+        },
+        "touch_down_and_stair_trot": {
+          "type": "integer"
+        },
+        "basic_state": {
+          "type": "string"
+        },
+        "basic_state_code": {
+          "type": "integer"
+        },
+        "gait_state": {
+          "type": "string"
+        },
+        "gait_state_code": {
+          "type": "integer"
+        },
+        "policy_state": {
+          "type": "string"
+        },
+        "policy_state_code": {
+          "type": "integer"
+        },
+        "motion_state": {
+          "type": "string"
+        },
+        "motion_state_code": {
+          "type": "integer"
+        },
+        "is_charging": {
+          "type": "boolean"
+        },
+        "is_robot_need_move": {
+          "type": "boolean"
+        },
+        "zero_position_flag": {
+          "type": "boolean"
+        },
+        "is_after_first_start": {
+          "type": "boolean"
+        },
+        "is_voice_ctrl_enable": {
+          "type": "boolean"
+        },
+        "velocity_body": {
+          "$ref": "#/definitions/velocity_body"
+        },
+        "ultrasound": {
+          "$ref": "#/definitions/ultrasound"
+        }
+      },
+      "required": [
+        "battery",
+        "task_state",
+        "error_state",
+        "touch_down_and_stair_trot",
+        "basic_state",
+        "basic_state_code",
+        "gait_state",
+        "gait_state_code",
+        "policy_state",
+        "policy_state_code",
+        "motion_state",
+        "motion_state_code",
+        "is_charging",
+        "is_robot_need_move",
+        "zero_position_flag",
+        "is_after_first_start",
+        "is_voice_ctrl_enable",
+        "velocity_body",
+        "ultrasound"
+      ]
+    }
+  }
+}

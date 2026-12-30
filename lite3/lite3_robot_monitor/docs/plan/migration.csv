@@ -1,0 +1,80 @@
+﻿现有相对路径,目标阶段,规划动作,目标相对路径,退出条件或验收依据
+.gitignore,M0,扩充,.gitignore,忽略 out、运行缓存、现场配置和本地密钥
+MIGRATION.md,M6,重写,docs/operations/migration.md,按 V2 安装路径与实际验收结果更新，包内外链接均通过
+README.md,M6,重写,README.md,按 V2 安装路径与实际验收结果更新，包内外链接均通过
+USAGE.md,M6,重写,docs/operations/usage.md,按 V2 安装路径与实际验收结果更新，包内外链接均通过
+backend/config.py,M2,拆分,packages/contracts/lite3_contracts/config.py | config/defaults/ | contracts/config/,按职责加载配置，禁止 import 时读取全部现场设置
+backend/control_protocol.py,M1,拆分,services/control/lite3_control/protocol.py | packages/protocol/lite3_protocol/codes.py,C01/C03，运动报文构造只在控制包，公共包只读
+backend/control_service.py,M1,拆分,"services/control/lite3_control/{authority,lease,interlock,velocity,transport,audit}.py",C01–C04，唯一写入和失效闭锁
+backend/data_source.py,M2,拆分,services/capture/lite3_capture/broker.py | services/state/lite3_state/inputs.py | packages/ipc/lite3_ipc/,T02/T03，替换本机 UDP 和动态数据源工厂
+backend/main.py,M4,拆分,services/gateway/lite3_gateway/app.py | services/gateway/lite3_gateway/routes/ | services/gateway/lite3_gateway/ws/ | services/*/lite3_*/__main__.py,W01/R03，每个进程仅装配自身依赖
+backend/models.py,M2,拆分,"contracts/ | packages/contracts/lite3_contracts/{snapshot,envelope}.py",schema 校验、空值和真实零值可区分
+backend/parser.py,M2,拆分,"packages/protocol/lite3_protocol/{codes,decode}.py",T01/T02，保留原始接收时间，固定样本逐字段比对
+backend/requirements.txt,M6,拆分,services/*/pyproject.toml | deploy/packaging/locks/,依赖由各服务声明，锁文件与设备 ABI 对齐
+backend/ros1_bridge_node.py,M3,迁移,ros/noetic/src/lite3_ros1/scripts/bridge.py,R01–R03，独立环境与本版本入口
+backend/ros_bridge_common.py,M3,拆分,packages/ros_adapter/lite3_ros_adapter/sampler.py | packages/ipc/lite3_ipc/client.py,仅发送新增样本，不以补充帧续期
+backend/ros_bridge_node.py,M3,迁移,ros/foxy/src/lite3_ros2/lite3_ros2/bridge.py,R01–R03，独立环境与本版本入口
+backend/ros_direct_source.py,M3,退役,ros/foxy/src/lite3_ros2/lite3_ros2/bridge.py,独立桥覆盖 Foxy 单源及双环境，移除内嵌 rclpy
+backend/ros_env.py,M3,拆分,deploy/host/preflight.sh | services/publishd/lite3_publishd/environment.py,启动前检查版本，实际来源取决于新鲜帧
+backend/ros_profiles.py,M3,合并,config/defaults/publishers.json | config/examples/,版本配置和话题映射只有一份权威来源
+backend/ros_switch.py,M2,合并,services/state/lite3_state/router.py,T03，取消启动裁决和运行时选源的双重判断
+backend/ros_topic_adapter.py,M3,拆分,"packages/ros_adapter/lite3_ros_adapter/{sensors,status}.py",R01，角度单位、关节排序和空数组回归
+backend/source_router.py,M2,拆分,"services/state/lite3_state/{inputs,router,freshness}.py | services/publishd/lite3_publishd/input.py",T01–T04，发布器输入不依赖选源
+backend/state_manager.py,M2,拆分,"services/state/lite3_state/{freshness,snapshot,raw_history,health}.py",T01–T04，独立过期和进程代次
+backend/status_publisher.py,M3,拆分,ros/noetic/src/lite3_ros1/scripts/publisher.py | ros/foxy/src/lite3_ros2/lite3_ros2/publisher.py,每版六个现有话题一致，新增原生消息独立发布
+backend/status_publishers.py,M3,拆分,"services/publishd/lite3_publishd/{supervisor,worker,environment,input}.py",R02/R03，网关重启不停止 ROS 发布
+backend/status_topics.py,M3,拆分,contracts/ros/robot_status.yaml | packages/ros_adapter/lite3_ros_adapter/status.py,两版原生字段一致，JSON 兼容测试
+backend/tools/verify_ros_switch.sh,M3,重写,tests/integration/ros/test_switch.py,R01/T03，测试版本组合和断流
+backend/udp_receiver.py,M2,限定测试,tools/simulate/loopback_receiver.py,仅测试环境回环输入，禁止进入生产包
+backend/udp_sniffer.py,M3,拆分,"services/capture/lite3_capture/{receiver,frame_filter,sample_clock,broker,diagnostics}.py",T02/R03，单一只读接收与视频流量隔离
+config/monitor.json,M1,拆分,config/defaults/ | config/examples/ | contracts/config/,现场配置另行导入 /etc，逐项核对方向和默认禁用
+deploy/README.md,M6,重写,docs/operations/deployment.md,按 V2 安装路径与实际验收结果更新，包内外链接均通过
+deploy/deploy_103.sh,M6,重写,deploy/host/activate.sh,D01，版本化部署替代原地更新
+deploy/install.sh,M6,重写,"deploy/host/{preflight,install,activate,verify,rollback}.sh",D01，版本化部署替代原地更新
+deploy/lite3-monitor-rosdirect.service,M6,退役,deploy/systemd/lite3-ros2-bridge@.service,独立桥已验收，停用内嵌模式单元
+deploy/lite3-monitor.service,M6,替换,deploy/systemd/lite3-gateway@.service,D01/R03，撤掉业务单元对网关的生命周期绑定
+deploy/lite3-ros-bridge.service,M6,替换,deploy/systemd/lite3-ros2-bridge@.service,D01/R03，撤掉业务单元对网关的生命周期绑定
+deploy/lite3-ros1-bridge.service,M6,替换,deploy/systemd/lite3-ros1-bridge@.service,D01/R03，撤掉业务单元对网关的生命周期绑定
+deploy/pack.sh,M6,重写,deploy/packaging/build.sh,D01，版本化部署替代原地更新
+docs/protocol/lite3-udp-protocol.md,M0,保留,docs/protocol/lite3-udp-protocol.md,保留厂商原始资料，禁止按代码猜测改写协议
+docs/ros_bridge.md,M6,重写,docs/operations/ros.md,按 V2 安装路径与实际验收结果更新，包内外链接均通过
+docs/ros_troubleshooting.md,M6,重写,docs/operations/ros-troubleshooting.md,按 V2 安装路径与实际验收结果更新，包内外链接均通过
+frontend/.gitignore,M4,迁移,apps/web/.gitignore,重新锁定依赖，验证构建目录与静态资源前缀
+frontend/index.html,M4,迁移,apps/web/index.html,重新锁定依赖，验证构建目录与静态资源前缀
+frontend/package-lock.json,M4,迁移,apps/web/package-lock.json,重新锁定依赖，验证构建目录与静态资源前缀
+frontend/package.json,M4,迁移,apps/web/package.json,重新锁定依赖，验证构建目录与静态资源前缀
+frontend/src/App.vue,M4,拆分,apps/web/src/app/App.vue | apps/web/src/app/routes.ts | apps/web/src/pages/,页面按路由加载，离开控制页与视频页清理会话
+frontend/src/api/index.js,M4,拆分,"apps/web/src/shared/api/{http,stateSocket}.ts | apps/web/src/features/",W01，区分只读、运维、控制权限和断线重连
+frontend/src/components/ControlPanel.vue,M4,拆分,apps/web/src/features/control/ | apps/web/src/features/sources/SourceSelector.vue | apps/web/src/pages/ConsolePage.vue,C01–C04，控制租约逻辑在 M1 先修复，页面不自动恢复旧速度
+frontend/src/components/HoverTip.vue,M4,迁移,apps/web/src/shared/ui/HoverTip.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/IMUChart.vue,M4,迁移,apps/web/src/features/telemetry/IMUChart.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/JointPanel.vue,M4,迁移,apps/web/src/features/telemetry/JointPanel.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/PacketMonitor.vue,M4,迁移,apps/web/src/features/diagnostics/PacketTable.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/RawPacket.vue,M4,迁移,apps/web/src/features/diagnostics/RawFrames.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/RobotStatus.vue,M4,迁移,apps/web/src/features/telemetry/RobotStatus.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/RosInfoTip.vue,M4,迁移,apps/web/src/features/sources/SourceHelp.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/SentPacket.vue,M4,迁移,apps/web/src/features/diagnostics/AuditLog.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/StatusPublishers.vue,M4,拆分,apps/web/src/features/publishers/PublisherPanel.vue | apps/web/src/features/publishers/usePublishers.ts,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/components/ToastHost.vue,M4,迁移,apps/web/src/shared/ui/ToastHost.vue,W01，字段状态、授权、空值和窄屏布局回归
+frontend/src/composables/useRobotState.js,M4,迁移,apps/web/src/features/telemetry/snapshot.ts,切源、迟到响应、组件销毁和重复订阅回归
+frontend/src/composables/useSourceSelection.js,M4,迁移,apps/web/src/features/sources/useSources.ts,切源、迟到响应、组件销毁和重复订阅回归
+frontend/src/composables/useToast.js,M4,迁移,apps/web/src/shared/ui/useToast.ts,切源、迟到响应、组件销毁和重复订阅回归
+frontend/src/main.js,M4,迁移,apps/web/src/main.ts,入口仅注册路由、会话和应用
+frontend/src/style.css,M4,拆分,"apps/web/src/shared/styles/{base,tokens}.css",桌面与手机布局，弹层样式一致
+frontend/src/utils/rosMeta.js,M4,合并,apps/web/src/features/sources/labels.ts,版本与来源标签只引用契约值
+frontend/vite.config.js,M4,迁移,apps/web/vite.config.ts,重新锁定依赖，验证构建目录与静态资源前缀
+note/01-环境搭建与依赖.md,M6,归档,docs/history/v1/01-环境搭建与依赖.md,保留原始记录，标记适用旧版本并修复互链
+note/02-编译构建与打包.md,M6,归档,docs/history/v1/02-编译构建与打包.md,保留原始记录，标记适用旧版本并修复互链
+note/03-设备通信与数据接入.md,M6,归档,docs/history/v1/03-设备通信与数据接入.md,保留原始记录，标记适用旧版本并修复互链
+note/04-运行调试与常见报错.md,M6,归档,docs/history/v1/04-运行调试与常见报错.md,保留原始记录，标记适用旧版本并修复互链
+note/05-部署运维.md,M6,归档,docs/history/v1/05-部署运维.md,保留原始记录，标记适用旧版本并修复互链
+note/06-ROS1与ROS2环境切换.md,M6,归档,docs/history/v1/06-ROS1与ROS2环境切换.md,保留原始记录，标记适用旧版本并修复互链
+note/README.md,M6,归档,docs/history/v1/README.md,保留原始记录，标记适用旧版本并修复互链
+requirements.txt,M6,合并,deploy/packaging/locks/,与各服务依赖去重，在 arm64 干净环境验收
+tools/inspect_control_packets.py,M1,迁移,tools/inspect/control_packets.py,仅做离线解析，不保留运动重放入口
+tools/mock_sender.py,M0,迁移,tools/simulate/telemetry.py,限回环和合成数据，不能指向生产地址
+tools/smoke_test.py,M0,迁移,tests/integration/test_monitor.py,端到端验证 UDP 输入、快照、WS 与过期
+tools/test_ros_bridges.py,M3,拆分,tests/integration/ros/test_bridges.py | tests/integration/deployment/test_units.py,R01/D01
+tools/test_source_router.py,M2,迁移,services/state/tests/test_router.py,T01–T04
+tools/test_status_publishers.py,M3,拆分,services/publishd/tests/test_workers.py | tests/integration/ros/test_publishing.py,R02/R03
+tools/test_status_topics.py,M3,迁移,tests/contracts/test_ros_status.py,六话题与原生消息兼容

@@ -1,0 +1,17 @@
+{
+  "commissioned": false,
+  "port": 43893,
+  "lease_seconds": 5,
+  "velocity_seconds": 0.35,
+  "heartbeat_seconds": 0.25,
+  "limits": [
+    1,
+    0.5,
+    1.5
+  ],
+  "invert": [
+    false,
+    true,
+    false
+  ]
+}

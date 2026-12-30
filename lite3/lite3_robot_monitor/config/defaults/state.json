@@ -1,0 +1,11 @@
+{
+  "preferred": "auto",
+  "auto_first": "ros2",
+  "startup_seconds": 3,
+  "stale_seconds": 10,
+  "recovery_frames": 3,
+  "main_ttl": 0.5,
+  "status_ttl": 3,
+  "push_hz": 10,
+  "raw_history": 30
+}

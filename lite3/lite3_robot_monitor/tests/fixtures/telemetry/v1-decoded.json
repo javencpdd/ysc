@@ -1,0 +1,87 @@
+{
+  "0x0901": {
+    "imu": {
+      "roll": 90.0,
+      "pitch": -45.0,
+      "yaw": 30.0,
+      "roll_vel": 0.01,
+      "pitch_vel": 0.02,
+      "yaw_vel": 0.03,
+      "x_acc": 0.2,
+      "y_acc": -0.3,
+      "z_acc": 9.8
+    },
+    "odometry": {
+      "position": {
+        "x": 1.0,
+        "y": 2.0,
+        "yaw": 0.25
+      },
+      "velocity": {
+        "x": 0.11,
+        "y": 0.22,
+        "yaw": 0.33
+      }
+    },
+    "status": {
+      "battery": 63.0,
+      "task_state": -12,
+      "error_state": 2147483651,
+      "touch_down_and_stair_trot": 18,
+      "basic_state": "力控状态",
+      "basic_state_code": 6,
+      "gait_state": "通用越障",
+      "gait_state_code": 2,
+      "policy_state": "AI跳跃步态",
+      "policy_state_code": 16,
+      "motion_state": "扭身体",
+      "motion_state_code": 2,
+      "is_charging": true,
+      "is_robot_need_move": true,
+      "zero_position_flag": false,
+      "is_after_first_start": true,
+      "is_voice_ctrl_enable": false,
+      "velocity_body": {
+        "x": 0.44,
+        "y": 0.55,
+        "yaw": 0.66
+      },
+      "ultrasound": {
+        "forward": 0.88,
+        "backward": -1.0
+      }
+    }
+  },
+  "0x0902": {
+    "joint_angle": [
+      -0.6000000000000001,
+      -0.5,
+      -0.4,
+      -0.30000000000000004,
+      -0.2,
+      -0.1,
+      0.0,
+      0.1,
+      0.2,
+      0.30000000000000004,
+      0.4,
+      0.5
+    ]
+  },
+  "0x0903": {
+    "joint_velocity": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  }
+}

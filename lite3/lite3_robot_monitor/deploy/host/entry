@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+command=$1
+shift
+# Always resolve the two incoming paths at the caller before changing cwd.
+if [[ "$command" == install ]]; then
+    robot=${1:?robot}
+    archive=$(realpath "${2:?archive}")
+    sha=${3:?sha256}
+    shift 3
+    if [[ "${1:-}" == --site && $# -eq 2 ]]; then
+        set -- --site "$(realpath "$2")"
+    fi
+    set -- "$robot" "$archive" "$sha" "$@"
+fi
+cd "$here/../.."
+exec /usr/bin/python3 -E -s -B -m deploy.host.cli "$command" "$@"
