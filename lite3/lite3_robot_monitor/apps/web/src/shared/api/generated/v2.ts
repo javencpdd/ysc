@@ -854,6 +854,10 @@ export interface components {
             acquire_ready: boolean;
             feedback_ready: boolean;
             gait: string | null;
+            /** @description 控制服务本次运行期间最近发送的运动方式，设备未回报是否生效。 */
+            last_motion_mode_sent: ("原地模式" | "移动模式") | null;
+            /** @description 控制服务本次运行期间最近发送的速度指令来源，设备未回报是否生效。 */
+            last_speed_source_sent: ("自主模式" | "手动模式") | null;
             initialize_ready: boolean;
             home_ready: boolean;
             stand_ready: boolean;

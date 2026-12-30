@@ -109,6 +109,14 @@ def schemas():
         acquire_ready=BOOL,
         feedback_ready=BOOL,
         gait=maybe(STR),
+        last_motion_mode_sent=dict(
+            maybe({"type": "string", "enum": ["原地模式", "移动模式"]}),
+            description="控制服务本次运行期间最近发送的运动方式，设备未回报是否生效。",
+        ),
+        last_speed_source_sent=dict(
+            maybe({"type": "string", "enum": ["自主模式", "手动模式"]}),
+            description="控制服务本次运行期间最近发送的速度指令来源，设备未回报是否生效。",
+        ),
         initialize_ready=BOOL,
         home_ready=BOOL,
         stand_ready=BOOL,

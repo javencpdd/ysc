@@ -37,6 +37,8 @@ function status(owned = false, armed = false) {
     limits: [0.2, 0.1, 0.3],
     heartbeat_active: owned,
     heartbeat_sent: owned ? 1 : 0,
+    last_motion_mode_sent: null,
+    last_speed_source_sent: null,
     velocity_ready: armed,
   }
 }
@@ -320,6 +322,8 @@ describe('tab ownership (in-memory requests only)', () => {
     expect(wrapper.findAll('.control-readings dt').map((item) => item.text())).toEqual([
       '机器人状态',
       '设备步态',
+      '运动方式',
+      '速度指令来源',
       '心跳状态',
       '控制权',
     ])

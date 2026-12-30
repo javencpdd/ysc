@@ -35,6 +35,12 @@ GAITS = {
 }
 GAIT_TOGGLE = "正常/匍匐"
 LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模式", "手动模式")
+MOTION_MODE_PACKETS = {
+    preset_packets(BY_NAME[name])[0]: name for name in ("原地模式", "移动模式")
+}
+SPEED_SOURCE_PACKETS = {
+    preset_packets(BY_NAME[name])[0]: name for name in ("自主模式", "手动模式")
+}
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
 MOONWALK_STOP_SETTLE = 2 * NS
@@ -84,6 +90,8 @@ class Authority:
         self.next_velocity = 0
         self.sent = self.failed = 0
         self.heartbeat_sent = 0
+        self.last_motion_mode_sent = None
+        self.last_speed_source_sent = None
         self.last_reason = "本地急停锁已锁定" if interlock.locked else "待命"
         if not settings["commissioned"]:
             self.last_reason = "未投运"
@@ -108,6 +116,10 @@ class Authority:
                 self.sent += 1
                 if packet == HEARTBEAT:
                     self.heartbeat_sent += 1
+                elif packet in MOTION_MODE_PACKETS:
+                    self.last_motion_mode_sent = MOTION_MODE_PACKETS[packet]
+                elif packet in SPEED_SOURCE_PACKETS:
+                    self.last_speed_source_sent = SPEED_SOURCE_PACKETS[packet]
             except OSError:
                 self.failed += 1
                 if stop_on_failure:
@@ -426,6 +438,8 @@ class Authority:
             "acquire_ready": self._acquire_ready(now),
             "feedback_ready": self._feedback_ready(now),
             "gait": GAIT_STATE_MAP.get(gait, f"未知（{gait}）") if gait is not None else None,
+            "last_motion_mode_sent": self.last_motion_mode_sent,
+            "last_speed_source_sent": self.last_speed_source_sent,
             "initialize_ready": owned and self._transition_ready("initialize", now),
             "home_ready": owned and self._transition_ready("home", now),
             "stand_ready": owned and self._transition_ready("stand", now),

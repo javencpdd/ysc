@@ -151,6 +151,20 @@ class ControlTests(unittest.TestCase):
             self.unit.tick()
         self.assertFalse(self.unit.status(A)["held"])
 
+    def test_mode_status_tracks_packets_sent_before_a_partial_failure(self):
+        self.acquire()
+        self.send("heartbeat", confirm=True)
+        self.send("preset", name="原地模式", confirm=True)
+        self.send("preset", name="手动模式", confirm=True)
+        # The gait request puts the motion mode on the wire before the speed source.
+        self.wire.fail_at = len(self.wire.packets) + 6
+        with self.assertRaises(Problem):
+            self.send("preset", name="平地低速", confirm=True)
+        result = self.unit.status(VIEWER)
+        self.assertFalse(result["held"])
+        self.assertEqual(result["last_motion_mode_sent"], "移动模式")
+        self.assertEqual(result["last_speed_source_sent"], "手动模式")
+
     def test_latch_survives_restart(self):
         self.moving()
         self.wire.fail_at = len(self.wire.packets)

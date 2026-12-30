@@ -57,8 +57,9 @@ async function check(p, name) {
 async function checkControlOrder(page) {
   const sections = [
     page.getByRole('heading', { name: /^控制状态/ }),
-    page.getByText('运动模式', { exact: true }),
     page.getByRole('heading', { name: '步态切换', exact: true }),
+    page.getByRole('heading', { name: '运动方式', exact: true }),
+    page.getByRole('heading', { name: '速度指令来源', exact: true }),
     page.getByRole('heading', { name: '移动与速度', exact: true }),
     page.getByRole('heading', { name: '原厂动作', exact: true }),
     page.getByText('自定义 UDP 报文测试', { exact: true }),
@@ -66,7 +67,7 @@ async function checkControlOrder(page) {
   await Promise.all(sections.map((section) => section.waitFor()))
   const positions = await Promise.all(sections.map(async (section) => (await section.boundingBox()).y))
   assert(positions.slice(1).every((top, i) => top > positions[i]), 'unexpected control section order')
-  assert.equal(await page.getByText('运动模式与原厂动作', { exact: true }).count(), 0)
+  assert.equal(await page.getByText('运动模式', { exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: '开启低速移动', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: '扭身体', exact: true }).count(), 0)
   await page.getByText('扭身体暂时停用，待核对固件动作反馈。', { exact: true }).waitFor()
@@ -76,6 +77,8 @@ async function checkControlOrder(page) {
   assert.deepEqual(await page.locator('.control-readings dt').allTextContents(), [
     '机器人状态',
     '设备步态',
+    '运动方式',
+    '速度指令来源',
     '心跳状态',
     '控制权',
   ])
@@ -338,19 +341,33 @@ try {
   assert.deepEqual(writesOnControl, [])
   await controller.getByRole('button', { name: '确认接管' }).click()
   await controller.getByRole('button', { name: '开启心跳' }).click()
-  const modes = controller.getByText('运动模式', { exact: true })
-  await modes.click()
-  for (const name of ['原地模式', '移动模式', '自主模式', '手动模式']) {
-    await controller.getByRole('button', { name, exact: true }).click()
-    const response = controller.waitForResponse((reply) => reply.url().endsWith('/control/preset'))
-    await controller.getByRole('button', { name: '确认发送', exact: true }).click()
-    const reply = await response
-    assert(reply.ok())
-    assert.equal(reply.request().postDataJSON().name, name)
-    assert(await drive.isDisabled())
+  const modeReading = (label) =>
+    controller.locator('.control-readings > div').filter({
+      has: controller.getByText(label, { exact: true }),
+    })
+  for (const [label, modes] of [
+    ['运动方式', ['原地模式', '移动模式']],
+    ['速度指令来源', ['自主模式', '手动模式']],
+  ]) {
+    const panel = controller.getByRole('region', { name: label, exact: true })
+    const reading = modeReading(label)
+    await reading.getByText('未知', { exact: true }).waitFor()
+    await reading.getByText('设备无独立回报', { exact: true }).waitFor()
+    for (const name of modes) {
+      const previous = await reading.locator('dd').textContent()
+      await panel.getByRole('button', { name, exact: true }).click()
+      assert.equal(await reading.locator('dd').textContent(), previous)
+      const response = controller.waitForResponse((reply) => reply.url().endsWith('/control/preset'))
+      await panel.getByRole('button', { name: '确认发送', exact: true }).click()
+      const reply = await response
+      assert(reply.ok())
+      assert.equal(reply.request().postDataJSON().name, name)
+      await reading.getByText(name, { exact: true }).waitFor()
+      await reading.getByText('最近发送 · 设备未确认', { exact: true }).waitFor()
+      assert(await drive.isDisabled())
+    }
   }
-  await modes.click()
-  console.log('PASS four standalone modes before selecting a gait')
+  console.log('PASS independent mode sections and last sent status before selecting a gait')
   await lowGait.click()
   const gaitConfirmation = controller.getByRole('group', { name: '确认运动操作' })
   const confirmGait = gaitConfirmation.getByRole('button', { name: '确认发送', exact: true })
@@ -369,6 +386,8 @@ try {
   assert(gaitReply.ok())
   assert.equal(gaitReply.request().postDataJSON().name, '平地低速')
   assert.equal(gaitReply.request().postDataJSON().confirm, true)
+  await modeReading('运动方式').getByText('移动模式', { exact: true }).waitFor()
+  await modeReading('速度指令来源').getByText('自主模式', { exact: true }).waitFor()
   await controller.waitForFunction(() =>
     [...document.querySelectorAll('button')].some((button) => button.textContent.includes('按住发送') && !button.disabled),
   )

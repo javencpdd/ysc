@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, shallowRef, watch } from 'vue'
-import { Activity, Footprints, HeartPulse, KeyRound, LockKeyhole } from 'lucide-vue-next'
+import { Activity, Footprints, Gamepad2, HeartPulse, KeyRound, LockKeyhole, Move } from 'lucide-vue-next'
 import { canOperate, canStop } from '@/app/session'
 import { fields, link } from '@/features/telemetry/snapshot'
 import type { Preset } from '@/shared/api/types'
@@ -26,11 +26,32 @@ const ownership = computed(() => {
 })
 const standingReady = computed(() => state.value?.feedback_ready && state.value.acquire_ready)
 const changing = computed(() => Boolean(state.value?.initializing || state.value?.performing))
-const modes = computed(() => presets.value.filter((preset) => preset.group === '模式'))
 const modeGroups = [
-  { label: '运动方式', names: ['原地模式', '移动模式'] },
-  { label: '速度指令来源', names: ['自主模式', '手动模式'] },
-]
+  {
+    id: 'motion-mode',
+    label: '运动方式',
+    names: ['原地模式', '移动模式'],
+    field: 'last_motion_mode_sent',
+    icon: Move,
+    hint: '原地模式用于调整机身姿态，移动模式用于行走。',
+  },
+  {
+    id: 'speed-source',
+    label: '速度指令来源',
+    names: ['自主模式', '手动模式'],
+    field: 'last_speed_source_sent',
+    icon: Gamepad2,
+    hint: '自主模式接收感知主机的速度指令，手动模式接收遥控器的速度指令。',
+  },
+] as const
+const modePanels = computed(() =>
+  modeGroups
+    .map((group) => ({
+      ...group,
+      presets: presets.value.filter((preset) => group.names.some((name) => name === preset.name)),
+    }))
+    .filter((panel) => panel.presets.length > 0),
+)
 const gaits = computed(() => presets.value.filter((preset) => preset.group === '步态'))
 const crawlPresetName = '正常/匍匐'
 const gaitLabels = { [crawlPresetName]: '匍匐' }
@@ -55,7 +76,7 @@ const prompts = {
 type ConfirmAction = keyof typeof prompts
 const pending = shallowRef<{
   action: ConfirmAction | 'preset'
-  place: 'status' | 'mode' | 'gait' | 'gestures'
+  place: 'status' | 'gait' | 'gestures' | (typeof modeGroups)[number]['id']
   label: string
   detail: string
   name?: string
@@ -81,7 +102,7 @@ const available = computed(() => {
 const choices = computed(() => {
   if (!available.value.preset) return []
   return [
-    ...(available.value.standingPreset ? [...gaits.value, ...modes.value] : []),
+    ...(available.value.standingPreset ? [...gaits.value, ...modePanels.value.flatMap((panel) => panel.presets)] : []),
     ...gestures.value.filter((preset) => readyGestures.value.includes(preset.name)),
   ]
 })
@@ -127,10 +148,17 @@ function preview(action: ConfirmAction) {
 }
 function previewPreset(preset: Preset) {
   if (!available.value.preset || pending.value || !choices.value.includes(preset)) return
+  const place =
+    preset.group === '步态'
+      ? 'gait'
+      : preset.group === '动作'
+        ? 'gestures'
+        : modePanels.value.find((panel) => panel.presets.includes(preset))?.id
+  if (!place) return
   zero()
   pending.value = {
     action: 'preset',
-    place: preset.group === '步态' ? 'gait' : preset.group === '动作' ? 'gestures' : 'mode',
+    place,
     name: preset.name,
     label: '确认发送',
     detail:
@@ -196,6 +224,13 @@ function stop(action: 'stop' | 'estop') {
           <dd>
             <span>{{ state.gait ?? '等待反馈' }}</span>
             <small v-if="state.gait === '平地低速'">设备无独立匍匐回报</small>
+          </dd>
+        </div>
+        <div v-for="group in modeGroups" :key="group.id">
+          <dt><component :is="group.icon" :size="17" aria-hidden="true" />{{ group.label }}</dt>
+          <dd>
+            <span>{{ state[group.field] ?? '未知' }}</span>
+            <small>{{ state[group.field] ? '最近发送 · 设备未确认' : '设备无独立回报' }}</small>
           </dd>
         </div>
         <div :class="{ sending: state.heartbeat_active }">
@@ -320,31 +355,6 @@ function stop(action: 'stop' | 'estop') {
               : '正在等机器人反馈。请留在本页，随时可停止并释放或急停锁定。'
           }}
         </p>
-        <details v-if="modes.length">
-          <summary>运动模式</summary>
-          <div class="stack">
-            <p class="small muted" role="status">
-              {{ available.standingPreset ? '可直接切换模式。选择步态会同时请求移动模式和自主模式。' : driveHint || '请先停止移动并等待机器人站稳。' }}
-            </p>
-            <div v-for="group in modeGroups" :key="group.label" class="flex wrap" role="group" :aria-label="group.label">
-              <span class="small muted">{{ group.label }}</span>
-              <Presets
-                :presets="modes.filter((option) => group.names.includes(option.name))"
-                :disabled="!!pending || !available.standingPreset"
-                @choose="previewPreset"
-              />
-            </div>
-            <ControlConfirmation
-              v-if="pending?.place === 'mode'"
-              :detail="pending.detail"
-              :label="pending.label"
-              :disabled="!canConfirm"
-              @cancel="pending = undefined"
-              @confirm="submitConfirmation"
-            />
-            <p v-else-if="state.last_reason?.startsWith('已发送「')" class="small" role="status">{{ state.last_reason }}</p>
-          </div>
-        </details>
       </div>
     </template>
   </section>
@@ -362,10 +372,32 @@ function stop(action: 'stop' | 'estop') {
         @cancel="pending = undefined"
         @confirm="submitConfirmation"
       />
-      <p v-else class="small muted">站稳后选择步态并确认，收到对应步态回报后可使用下方摇杆。</p>
+      <p v-else class="small muted">选择平地或越障步态会同时请求移动和自主模式。收到步态回报后可使用下方摇杆。</p>
       <p v-if="crawlAvailable" class="small muted">「匍匐」按钮发送切换指令，是否进入匍匐需现场确认。</p>
     </div>
   </section>
+  <template v-if="canOperate">
+    <section v-for="panel in modePanels" :key="panel.id" class="panel" :aria-labelledby="panel.id">
+      <div class="panel-head">
+        <h2 :id="panel.id">{{ panel.label }}</h2>
+        <span v-if="state?.[panel.field]" class="small muted" role="status">
+          最近发送 {{ state[panel.field] }}
+        </span>
+      </div>
+      <div class="stack">
+        <Presets :presets="panel.presets" :disabled="!!pending || !available.standingPreset" @choose="previewPreset" />
+        <ControlConfirmation
+          v-if="pending?.place === panel.id"
+          :detail="pending.detail"
+          :label="pending.label"
+          :disabled="!canConfirm"
+          @cancel="pending = undefined"
+          @confirm="submitConfirmation"
+        />
+        <p v-else class="small muted">{{ panel.hint }}</p>
+      </div>
+    </section>
+  </template>
   <section v-if="canOperate" class="panel">
     <div class="panel-head">
       <h2>移动与速度</h2>
@@ -442,7 +474,7 @@ function stop(action: 'stop' | 'estop') {
 <style scoped>
 .control-readings {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -483,6 +515,11 @@ function stop(action: 'stop' | 'estop') {
   color: var(--orange);
   background: var(--warning-bg);
 }
+@media (min-width: 1360px) {
+  .control-readings {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 @media (max-width: 660px) {
   .control-readings {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -510,12 +547,6 @@ function stop(action: 'stop' | 'estop') {
 }
 .safety-row ~ * {
   margin-top: 15px;
-}
-summary {
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--sub);
-  margin: 8px 0;
 }
 .drive {
   display: grid;

@@ -717,6 +717,8 @@ def test_gait_switch_waits_for_new_matching_feedback(tmp_path, already_armed):
         output.packets.clear()
         toggled = command("preset", name="正常/匍匐")
         assert toggled["armed"] == already_armed and not toggled["velocity_ready"]
+        assert toggled["last_motion_mode_sent"] == "移动模式"
+        assert toggled["last_speed_source_sent"] == ("自主模式" if already_armed else None)
         assert output.packets == [
             *velocity_packets(ZERO),
             *preset_packets(BY_NAME["移动模式"]),
@@ -725,6 +727,8 @@ def test_gait_switch_waits_for_new_matching_feedback(tmp_path, already_armed):
         output.packets.clear()
         action = command("preset", name="高踏步越障")
         assert action["armed"] and not action["velocity_ready"] and action["gait"] == "平地低速"
+        assert action["last_motion_mode_sent"] == "移动模式"
+        assert action["last_speed_source_sent"] == "自主模式"
         expected = [
             *velocity_packets(ZERO),
             *preset_packets(BY_NAME["移动模式"]),
@@ -866,8 +870,16 @@ def test_udp_merges_immediately_but_cannot_extend_other_inputs():
             assert not feedback.fresh(received + 5_000_000)
 
 
-@pytest.mark.parametrize("name", ["原地模式", "移动模式", "自主模式", "手动模式"])
-def test_standalone_mode_before_gait(tmp_path, name):
+@pytest.mark.parametrize(
+    "name, field",
+    [
+        ("原地模式", "last_motion_mode_sent"),
+        ("移动模式", "last_motion_mode_sent"),
+        ("自主模式", "last_speed_source_sent"),
+        ("手动模式", "last_speed_source_sent"),
+    ],
+)
+def test_standalone_mode_before_gait(tmp_path, name, field):
     settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
     now = 1_000_000_000
     feedback = Feedback("loop")
@@ -878,16 +890,19 @@ def test_standalone_mode_before_gait(tmp_path, name):
     try:
         feedback.update(snapshot(now, pose=1), now)
         grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        assert grant["last_motion_mode_sent"] is grant["last_speed_source_sent"] is None
         request = dict(generation=grant["generation"], issued_ns=now, confirm=True, action="preset", name=name)
         with pytest.raises(Problem, match="心跳"):
             authority.handle(USER, dict(request, seq=1))
         authority.handle(USER, dict(request, action="heartbeat", seq=2))
         with pytest.raises(Problem, match="站立"):
             authority.handle(USER, dict(request, seq=3))
+        assert authority.status(USER)[field] is None
         feedback.update(snapshot(now), now)
         state = authority.handle(USER, dict(request, seq=4))
         assert output.packets == [HEARTBEAT, *preset_packets(BY_NAME[name])]
         assert name in state["last_reason"]
+        assert state[field] == name
         assert not state["armed"] and not state["velocity_ready"]
         assert state["heartbeat_active"] and state["owned"]
     finally:
