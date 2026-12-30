@@ -1,6 +1,8 @@
 # 在另一台 Lite3 上部署、升级与回退
 
-[操作台](usage.md) · [内部对时](time.md) · [从 V1 迁移](migration.md) · [ROS 接入](ros.md) · [诊断](ros-troubleshooting.md)
+最近更新于 2026-12-30
+
+[操作台](usage.md) · [账号管理](accounts.md) · [内部对时](time.md) · [从 V1 迁移](migration.md) · [ROS 接入](ros.md) · [诊断](ros-troubleshooting.md)
 
 一套版本包可以复用于相同平台的机器人。每台机器人单独准备设备配置、账号、证书和对时配对文件。下文以新设备 `lite3-02` 为例。本站 ID 为 `lite3-01`，不要把本站的 `out/access`、`out/clock/lite3-01` 或 `/etc/lite3-monitor` 整体复制给新机。
 
@@ -57,6 +59,7 @@ python3 -B deploy/clock/prepare.py "$ROBOT" --master "$MASTER" --monitor "$MONIT
 ```
 
 - `deploy.site` 创建 `out/site/$ROBOT/`，只包含九个配置文件及 `accounts.json`，完成离线预检。已有现场目录会拒绝覆盖。首次生成的 `out/access/$ROBOT/登录信息.txt` 仅由工作站保管。若需通过主机名访问，加 `--hostname 实际主机名` 用于准入列表和证书。`--source` 可选 `auto`、`ros1`、`ros2` 或 `sniff`。
+- 部署后的账号变更在 103 执行。操作步骤、重载时机和回退见[账号管理](accounts.md)。
 - 默认关闭视频能力。经过验证的机器可在生成时加 `--video`，或调整该设备的 `video.json`。启用后仍需点击观看，默认 15 FPS。`control.json` 保持 `commissioned=false` 和方向映射 `[false,true,false]`。旧版方向不符须先检查设备。
 - 对时套件首次下载固定版本的 arm64 chrony 包并校验 SHA-256。已有 `out/clock/chrony.deb` 时可追加 `--offline`。新设备生成独立的 32 字节配对文件，重复执行会复用原文件。单独受限备份 `out/clock/$ROBOT/` 和现场配置。勿共享密钥或把私有文件放入版本包。
 - 仅迁移监控台且暂不部署时间服务时，可跳过所有 clock、master、bootstrap、monitor 安装步骤。务必先核准两机日期，避免证书有效期异常。未配对的操作台显示组件未安装。

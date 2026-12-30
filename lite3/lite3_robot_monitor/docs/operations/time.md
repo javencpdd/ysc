@@ -1,5 +1,7 @@
 # 机器人内部对时与离线校准
 
+最近更新于 2026-12-30
+
 [部署顺序](deployment.md) · [操作台](usage.md) · [故障排查](ros-troubleshooting.md)
 
 ## 时间从哪里来

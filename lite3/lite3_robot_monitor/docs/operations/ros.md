@@ -1,5 +1,7 @@
 # 在 ROS1 和 ROS2 中订阅机器人状态
 
+最近更新于 2026-12-30
+
 [操作台](usage.md) · [故障排查](ros-troubleshooting.md) · [安装与升级](deployment.md)
 
 ## 数据从哪里来
