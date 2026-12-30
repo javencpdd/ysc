@@ -28,7 +28,10 @@ const standingReady = computed(() => state.value?.feedback_ready && state.value.
 const changing = computed(() => Boolean(state.value?.initializing || state.value?.performing))
 const modes = computed(() => presets.value.filter((preset) => preset.group === '模式'))
 const gaits = computed(() => presets.value.filter((preset) => preset.group === '步态'))
-const gestures = computed(() => presets.value.filter((preset) => preset.group === '动作'))
+const crawlPresetName = '正常/匍匐'
+const gaitLabels = { [crawlPresetName]: '匍匐' }
+const crawlAvailable = computed(() => gaits.value.some((preset) => preset.name === crawlPresetName))
+const gestures = computed(() => presets.value.filter((preset) => preset.group === '动作' && preset.name !== '停止动作'))
 const readyGestures = computed(() => state.value?.gestures_ready ?? [])
 
 const prompts = {
@@ -127,7 +130,10 @@ function previewPreset(preset: Preset) {
     place: preset.group === '步态' ? 'gait' : preset.group === '动作' ? 'gestures' : 'status',
     name: preset.name,
     label: '确认发送',
-    detail: `确认现场安全后发送「${preset.name}」。${preset.note}`,
+    detail:
+      preset.name === crawlPresetName
+        ? '确认现场安全后发送「匍匐」切换。每发一次请求切换平地低速与匍匐，设备无独立匍匐回报。'
+        : `确认现场安全后发送「${preset.name}」。${preset.note}`,
   }
 }
 function submitConfirmation() {
@@ -186,7 +192,7 @@ function stop(action: 'stop' | 'estop') {
           <dt><Footprints :size="17" aria-hidden="true" />设备步态</dt>
           <dd>
             <span>{{ state.gait ?? '等待反馈' }}</span>
-            <small v-if="state.gait === '平地低速'">正常/匍匐未区分</small>
+            <small v-if="state.gait === '平地低速'">设备无独立匍匐回报</small>
           </dd>
         </div>
         <div :class="{ sending: state.heartbeat_active }">
@@ -327,7 +333,7 @@ function stop(action: 'stop' | 'estop') {
       <h2>步态切换</h2>
     </div>
     <div class="stack">
-      <Presets :presets="gaits" :disabled="!!pending || !available.gait" @choose="previewPreset" />
+      <Presets :presets="gaits" :labels="gaitLabels" :disabled="!!pending || !available.gait" @choose="previewPreset" />
       <ControlConfirmation
         v-if="pending?.place === 'gait'"
         :detail="pending.detail"
@@ -336,9 +342,8 @@ function stop(action: 'stop' | 'estop') {
         @cancel="pending = undefined"
         @confirm="submitConfirmation"
       />
-      <p v-else class="small muted">
-        站稳后选择步态并确认，收到设备回报后可使用下方摇杆。「正常/匍匐」只确认切换指令已发送。
-      </p>
+      <p v-else class="small muted">站稳后选择步态并确认，收到对应步态回报后可使用下方摇杆。</p>
+      <p v-if="crawlAvailable" class="small muted">「匍匐」按钮发送切换指令，是否进入匍匐需现场确认。</p>
     </div>
   </section>
   <section v-if="canOperate" class="panel">
@@ -383,6 +388,17 @@ function stop(action: 'stop' | 'estop') {
         :disabled="!!pending || !available.preset"
         @choose="previewPreset"
       />
+      <div v-if="state?.performing" class="flex wrap">
+        <span class="muted small">{{ state.last_reason }}</span>
+        <button
+          v-if="owned && state.performing === '太空步'"
+          class="btn"
+          :disabled="waiting || link !== 'up'"
+          @click="act('preset', { name: '停止动作', confirm: true })"
+        >
+          停止太空步
+        </button>
+      </div>
       <ControlConfirmation
         v-if="pending?.place === 'gestures'"
         :detail="pending.detail"
@@ -398,6 +414,7 @@ function stop(action: 'stop' | 'estop') {
   <UdpTest
     v-if="canOperate"
     :presets="choices"
+    :labels="gaitLabels"
     :live-disabled="!!pending || !available.preset"
     @live="previewPreset"
   />

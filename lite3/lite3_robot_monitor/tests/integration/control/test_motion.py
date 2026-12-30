@@ -137,7 +137,7 @@ def test_production_motion_gates_and_stop(tmp_path):
             assert drain() == [HEARTBEAT, *velocity_packets(ZERO)]
             with pytest.raises(Problem, match="自主模式"):
                 drive("velocity", velocity=[0.1, 0, 0])
-            with pytest.raises(Problem, match="未开放"):
+            with pytest.raises(Problem, match="无法执行该动作"):
                 drive("preset", name="向前跳", confirm=True)
             assert drain() == []
             for mode in ("原地模式", "移动模式", "手动模式"):
@@ -253,7 +253,7 @@ def test_initial_stand_follows_firmware_feedback(tmp_path, stopped_at):
             assert ready["sent"] == ready["heartbeat_sent"] + 1
             assert not Interlock(latch.path, "loop").locked
             if stopped_at == 6:
-                assert ready["sit_ready"] and not ready["gestures_ready"]
+                assert ready["sit_ready"] and set(ready["gestures_ready"]) == {"扭身跳", "太空步"}
                 sit = authority.handle(USER, dict(lease, action="sit", confirm=True, seq=6, issued_ns=now))
                 assert sit["initializing"] == "sit"
                 for pose in (7, 1):
@@ -261,7 +261,7 @@ def test_initial_stand_follows_firmware_feedback(tmp_path, stopped_at):
                     feedback.update(snapshot(now, pose=pose), now)
                     authority.tick()
                 assert authority.status(USER)["initializing"] is None
-            assert authority.status(USER)["gestures_ready"] == ["打招呼"]
+            assert set(authority.status(USER)["gestures_ready"]) == {"打招呼", "翻身", "后空翻", "向前跳"}
             greet = authority.handle(
                 USER, dict(lease, action="preset", name="打招呼", confirm=True, seq=7, issued_ns=now)
             )
@@ -355,6 +355,95 @@ def test_unexpected_greeting_feedback_records_expected_and_received_state(tmp_pa
         assert incident["gesture"] == "打招呼"
         assert (incident["pose_code"], incident["motion_code"]) == (6, 4)
         assert (incident["expected_pose_code"], incident["expected_motion_code"]) == (20, 0)
+    finally:
+        authority.close()
+
+
+@pytest.mark.parametrize(
+    "name,origin,executing,rest,code",
+    [
+        ("翻身", 1, (11, 0), 1, 0x21010205),
+        ("后空翻", 1, (18, 0), 6, 0x21010502),
+        ("向前跳", 1, (1, 11), 1, 0x2101050B),
+        ("扭身跳", 6, (6, 4), 6, 0x2101020D),
+    ],
+)
+def test_finite_gesture_must_start_before_rest_counts_as_completion(tmp_path, name, origin, executing, rest, code):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now, pose=origin), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        assert name not in grant["gestures_ready"]
+        with pytest.raises(Problem, match="无法执行该动作"):
+            authority.handle(USER, dict(envelope, action="preset", seq=1, name=name))
+        assert output.packets == []
+        assert name in authority.handle(USER, dict(envelope, action="heartbeat", seq=2))["gestures_ready"]
+        started = authority.handle(USER, dict(envelope, action="preset", seq=3, name=name))
+        assert started["performing"] == name and not started["velocity_ready"]
+        assert output.packets == [HEARTBEAT, code.to_bytes(4, "little") + bytes(8)]
+
+        for pose, action in ((origin, 0), executing):
+            now += 20_000_000
+            feedback.update(snapshot(now, pose=pose, action=action), now)
+            authority.tick()
+            assert authority.status(USER)["performing"] == name
+        now += 20_000_000
+        feedback.update(snapshot(now, pose=rest), now)
+        authority.tick()
+        completed = authority.status(USER)
+        assert completed["performing"] is None and completed["last_reason"] == name + "完成"
+        assert completed["owned"] and completed["heartbeat_active"] and not completed["velocity_ready"]
+    finally:
+        authority.close()
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_moonwalk_stop_requires_new_rest_feedback_and_sends_both_values_once(tmp_path, running):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now, gait=4), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+
+        def command(seq, action, **fields):
+            return authority.handle(USER, dict(action=action, generation=grant["generation"], issued_ns=now,
+                                               seq=seq, confirm=True, **fields))
+
+        command(1, "heartbeat")
+        assert command(2, "preset", name="停止动作")["performing"] is None
+        command(3, "preset", name="太空步")
+        assert output.packets == [HEARTBEAT, (0x2101030C).to_bytes(4, "little") + bytes(8)]
+        now += 20_000_000
+        feedback.update(snapshot(now, gait=12 if running else 4, action=int(running)), now)
+        authority.tick()
+        assert authority.lease.transition.observed == running
+        assert command(4, "preset", name="停止动作")["performing"] == "太空步"
+        assert command(5, "preset", name="停止动作")["performing"] == "太空步"
+        code = (0x21010C0B).to_bytes(4, "little")
+        assert output.packets[2:] == [code + bytes(8), code + (1).to_bytes(4, "little") + bytes(4)]
+        if running:
+            now += 20_000_000
+            feedback.update(snapshot(now, gait=12, action=0), now)
+            authority.tick()
+            assert authority.status(USER)["performing"] == "太空步"
+        now += 20_000_000
+        feedback.update(snapshot(now, gait=0), now)
+        authority.tick()
+        stopped = authority.status(USER)
+        assert stopped["performing"] is None and stopped["last_reason"] == "太空步已停止"
+        assert stopped["owned"] and stopped["heartbeat_active"] and not stopped["velocity_ready"]
     finally:
         authority.close()
 

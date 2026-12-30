@@ -103,7 +103,7 @@ describe('telemetry generations and measurements', () => {
     expect(wrapper.text()).toContain('需调整')
     expect(wrapper.text()).toContain('未完成')
     expect(wrapper.text()).toContain('0.00 m / —')
-    expect(wrapper.text()).toContain('正常/匍匐未区分')
+    expect(wrapper.text()).toContain('设备无独立匍匐回报')
     expect(wrapper.text()).not.toMatch(/充电|故障|112|任务/)
     snapshot.value = { ...s, fields: aged(s.fields, 3000) }
     publishers.value = { ros2: { enabled: false, state: 'off' } } as Publishers
@@ -111,7 +111,7 @@ describe('telemetry generations and measurements', () => {
     await nextTick()
     expect(wrapper.text()).toContain('联系运维人员')
     expect(wrapper.text()).not.toContain('关节未回零')
-    expect(wrapper.text()).not.toContain('正常/匍匐未区分')
+    expect(wrapper.text()).not.toContain('设备无独立匍匐回报')
     expect(wrapper.find('.battery').exists()).toBe(false)
     expect(wrapper.find('a').exists()).toBe(false)
     user.value = { role: 'ops' } as User

@@ -91,7 +91,7 @@ const markers = computed(() => {
       <article>
         <div class="stat-label"><Footprints />当前步态</div>
         <div class="stat-value">{{ gait?.value ?? '—' }}</div>
-        <small v-if="gait?.quality === 'fresh' && gait.value === '平地低速'">正常/匍匐未区分</small>
+        <small v-if="gait?.quality === 'fresh' && gait.value === '平地低速'">设备无独立匍匐回报</small>
         <small>AI 步态　{{ fields?.policy_state.value ?? '—' }}</small>
       </article>
       <article>

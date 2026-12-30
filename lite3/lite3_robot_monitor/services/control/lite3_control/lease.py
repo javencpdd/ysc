@@ -14,6 +14,7 @@ class MotionTransition:
     sent_at: int
     observed: bool = False
     sitting_since: Optional[int] = None
+    stop_requested_at: Optional[int] = None
 
 
 @dataclass

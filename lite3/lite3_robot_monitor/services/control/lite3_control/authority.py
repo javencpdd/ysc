@@ -10,7 +10,6 @@ from lite3_protocol.codes import GAIT_STATE_MAP
 
 from .feedback import (
     ADJUSTING_POSTURE,
-    GREETING,
     HOMING,
     PREPARING_TO_STAND,
     RISING,
@@ -19,6 +18,7 @@ from .feedback import (
     STANDING,
     UNINITIALIZED,
 )
+from .gestures import GESTURES, PAUSED_GESTURE, STOP_GESTURE
 from .lease import Lease, MotionTransition
 from .protocol import BY_NAME, HEARTBEAT, PRESETS, SOFT_STOP, preset_packets, velocity_packets
 from .velocity import ZERO, check_settings, clamp
@@ -35,8 +35,6 @@ GAITS = {
 }
 GAIT_TOGGLE = "正常/匍匐"
 LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模式", "手动模式")
-GESTURES = {"打招呼": (SITTING, GREETING, 0)}
-PAUSED_GESTURE = "扭身体"
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
 INITIALIZATION_STATES = {
@@ -124,7 +122,7 @@ class Authority:
 
     def _transition_ready(self, action, now):
         lease = self.lease
-        origins = (GESTURES[action][0],) if action in GESTURES else INITIALIZATION_STATES[action]
+        origins = (GESTURES[action].origin,) if action in GESTURES else INITIALIZATION_STATES[action]
         return bool(
             self.feedback is not None
             and lease
@@ -196,7 +194,7 @@ class Authority:
         except OSError as exc:
             self._revoke("动作安全锁写入失败")
             raise Problem("persist", self.last_reason, 503) from exc
-        if action == "sit":
+        if action == "sit" or action in GESTURES:
             self.lease.armed = self.lease.autonomous = False
             self.lease.drive_gait = None
             self.lease.drive_requested_at = 0
@@ -207,33 +205,52 @@ class Authority:
         self.last_reason = "已请求" + INITIALIZATION_LABELS.get(action, action) + "，等待机器人反馈"
         self._log(actor, action, self.last_reason, code=hex(preset.code), packets=[p.hex() for p in packets])
 
+    def _gesture_result(self, pending):
+        feedback = self.feedback
+        gesture = GESTURES[pending.action]
+        if gesture.continuous_gait is not None:
+            if feedback.gait_received <= (pending.stop_requested_at or pending.sent_at):
+                return None
+            if feedback.pose == gesture.pose and feedback.gait == gesture.continuous_gait:
+                if feedback.motion in (0, gesture.motion):
+                    pending.observed |= feedback.motion == gesture.motion
+                    return None
+        elif (feedback.pose, feedback.motion) == (gesture.pose, gesture.motion):
+            pending.observed = True
+            return None
+        if feedback.stationary:
+            if (pending.observed or pending.stop_requested_at is not None) and feedback.pose in gesture.resting_poses:
+                return pending.action + ("已停止" if pending.stop_requested_at is not None else "完成")
+            if feedback.pose == gesture.origin:
+                return None
+        self._revoke(
+            "原厂动作反馈异常，已请求急停",
+            gesture=pending.action,
+            pose_code=feedback.pose,
+            gait_code=feedback.gait,
+            motion_code=feedback.motion,
+            expected_pose_code=gesture.pose,
+            expected_gait_code=gesture.continuous_gait,
+            expected_motion_code=gesture.motion,
+        )
+        return None
+
     def _check_transition(self, now):
         pending = self.lease.transition
         feedback = self.feedback
-        if now >= pending.sent_at + INITIALIZATION_TIMEOUT:
+        action = pending.action
+        gesture = GESTURES.get(action)
+        started_continuous = gesture is not None and gesture.continuous_gait is not None and pending.observed
+        after = pending.stop_requested_at or pending.sent_at
+        if (not started_continuous or pending.stop_requested_at is not None) and now >= after + INITIALIZATION_TIMEOUT:
             self._revoke("动作等待超时，已请求急停")
             return
-        if feedback.pose_received <= pending.sent_at:
+        if feedback.pose_received <= after:
             return
-        action = pending.action
-        if action in GESTURES:
-            origin, pose, motion = GESTURES[action]
-            if (feedback.pose, feedback.motion) == (pose, motion):
-                pending.observed = True
+        if gesture:
+            reason = self._gesture_result(pending)
+            if reason is None:
                 return
-            if (feedback.pose, feedback.motion) != (origin, 0):
-                self._revoke(
-                    "原厂动作反馈异常，已请求急停",
-                    gesture=action,
-                    pose_code=feedback.pose,
-                    motion_code=feedback.motion,
-                    expected_pose_code=pose,
-                    expected_motion_code=motion,
-                )
-                return
-            if not pending.observed:
-                return
-            reason = action + "完成"
         elif not feedback.stationary or feedback.pose not in INITIALIZATION_PROGRESS[action]:
             self._revoke("姿态切换期间反馈异常，已请求急停")
             return
@@ -444,6 +461,21 @@ class Authority:
             packets=[packet.hex() for packet in packets],
         )
 
+    def _stop_gesture(self, actor, cmd, now):
+        require(cmd.get("confirm") is True, "confirm", "请确认停止动作", 409)
+        pending = self.lease.transition
+        if pending is None:
+            return
+        gesture = GESTURES.get(pending.action)
+        require(gesture and gesture.continuous_gait is not None, "preset", "当前没有持续表演的动作", 409)
+        if pending.stop_requested_at is None:
+            pending.stop_requested_at = now
+            preset = BY_NAME[STOP_GESTURE]
+            packets = preset_packets(preset)
+            self._deliver(packets)
+            self.last_reason = "已请求停止" + pending.action + "，等待机器人反馈"
+            self._log(actor, STOP_GESTURE, self.last_reason, code=hex(preset.code), packets=[p.hex() for p in packets])
+
     def _switch_preset(self, preset, now):
         name = preset.name
         lease = self.lease
@@ -455,7 +487,7 @@ class Authority:
             lease.drive_gait = None
             lease.drive_requested_at = 0
             lease.autonomous = False
-            self.last_reason = "已发送正常/匍匐切换，设备未提供独立的匍匐反馈"
+            self.last_reason = "已发送匍匐切换指令，设备无独立匍匐回报"
             return packets
         require(lease.armed, "disarmed", "尚未启动零速保持", 409)
         if self.feedback is not None:
@@ -493,7 +525,7 @@ class Authority:
                 asdict(p)
                 for p in PRESETS
                 if p.name != PAUSED_GESTURE
-                and (self.feedback is None or p.name in LIVE_PRESETS or p.name in GESTURES)
+                and (self.feedback is None or p.name in LIVE_PRESETS or p.name in GESTURES or p.name == STOP_GESTURE)
             ]
         if action == "audit":
             actor.allow("ops", "operator")
@@ -588,6 +620,8 @@ class Authority:
                 self._deliver((HEARTBEAT,) + velocity_packets(ZERO))
                 self.last_reason = "已启动零速保持"
             self._log(actor, action, self.last_reason)
+        elif self.feedback is not None and action == "preset" and cmd.get("name") == STOP_GESTURE:
+            self._stop_gesture(actor, cmd, now)
         elif action in ("velocity", "preset"):
             require(lease.transition is None, "busy", "等待当前动作结束", 409)
             if action == "velocity":

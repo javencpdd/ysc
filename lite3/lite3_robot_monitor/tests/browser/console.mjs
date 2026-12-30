@@ -70,7 +70,9 @@ async function checkControlOrder(page) {
   assert.equal(await page.getByRole('button', { name: '开启低速移动', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: '扭身体', exact: true }).count(), 0)
   await page.getByText('扭身体暂时停用，待核对固件动作反馈。', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '打招呼', exact: true }).waitFor()
+  for (const action of ['打招呼', '翻身', '后空翻', '向前跳', '扭身跳', '太空步']) {
+    await page.getByRole('button', { name: action, exact: true }).waitFor()
+  }
   assert.deepEqual(await page.locator('.control-readings dt').allTextContents(), [
     '机器人状态',
     '设备步态',
@@ -167,7 +169,7 @@ async function checkGaitsAndUdp(page, writesOnControl) {
   const countPresets = () => writesOnControl.filter((url) => url.endsWith('/preset')).length
   const confirm = page.getByRole('group', { name: '确认运动操作' })
   const before = countPresets()
-  for (const gait of ['平地低速', '平地中速', '平地高速', '正常/匍匐', '通用越障', '抓地越障', '高踏步越障']) {
+  for (const gait of ['平地低速', '平地中速', '平地高速', '匍匐', '通用越障', '抓地越障', '高踏步越障']) {
     assert(await page.getByRole('button', { name: gait, exact: true }).isEnabled())
   }
   await page.getByRole('button', { name: '平地中速', exact: true }).click()

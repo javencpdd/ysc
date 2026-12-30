@@ -12,6 +12,7 @@ vi.mock('@/shared/api/http', () => ({ request: vi.fn() }))
 const http = vi.mocked(request)
 const calls = (name: string) => http.mock.calls.filter(([path]) => path === '/control/' + name)
 const lowGait = { name: '平地低速', code: 0x21010300, value: 0, group: '步态', note: '', danger: false }
+const crawlGait = { ...lowGait, name: '正常/匍匐', code: 0x21010406 }
 let c: ReturnType<typeof useControlSession>
 let teardown: (() => void) | undefined
 let now = 0
@@ -302,7 +303,7 @@ describe('tab ownership (in-memory requests only)', () => {
     }
     let released = false
     http.mockImplementation(async (path) => {
-      if (path === '/control/presets') return [lowGait]
+      if (path === '/control/presets') return [lowGait, crawlGait]
       if (path === '/control/acquire') return { ...status(true), generation: 'A' }
       if (path === '/control/preset') return { ...status(true, true), gait: '平地低速', velocity_ready: false }
       if (path === '/control/release') released = true
@@ -323,7 +324,7 @@ describe('tab ownership (in-memory requests only)', () => {
       '控制权',
     ])
     expect(wrapper.get('.control-readings').text()).toContain('未分配')
-    expect(wrapper.get('.control-readings').text()).not.toContain('正常/匍匐未区分')
+    expect(wrapper.get('.control-readings').text()).not.toContain('设备无独立匍匐回报')
     expect(button('按住发送')?.attributes('disabled')).toBeDefined()
     expect(button('开启低速移动')).toBeUndefined()
     expect(button('平地低速')?.attributes('disabled')).toBeDefined()
@@ -339,16 +340,58 @@ describe('tab ownership (in-memory requests only)', () => {
     await button('确认发送')?.trigger('click')
     await flushPromises()
     expect(calls('preset')[0][2]).toMatchObject({ name: '平地低速', confirm: true, generation: 'A' })
-    expect(wrapper.get('.control-readings').text()).toContain('正常/匍匐未区分')
+    expect(wrapper.get('.control-readings').text()).toContain('设备无独立匍匐回报')
     expect(button('按住发送')?.attributes('disabled')).toBeDefined()
     await vi.advanceTimersByTimeAsync(1100)
     expect(button('按住发送')?.attributes('disabled')).toBeUndefined()
     expect(calls('enable_drive')).toHaveLength(0)
     expect(calls('velocity')).toHaveLength(0)
+    expect(button('正常/匍匐')).toBeUndefined()
+    await button('匍匐')?.trigger('click')
+    expect(wrapper.get('[aria-label="确认运动操作"]').text()).toContain('发送「匍匐」切换')
+    await button('确认发送')?.trigger('click')
+    await flushPromises()
+    expect(calls('preset')[1][2]).toMatchObject({ name: '正常/匍匐', confirm: true, generation: 'A' })
     await button('释放控制权')?.trigger('click')
     await flushPromises()
     expect(wrapper.get('.control-readings').text()).toContain('已释放')
     expect(button('按住发送')?.attributes('disabled')).toBeDefined()
+  })
+  it('lets the current owner stop moonwalk while other gestures are disabled', async () => {
+    user.value = {
+      name: 'operator',
+      role: 'operator',
+      robot_id: 'test',
+      build: 'dev',
+      video: false,
+      expires_in: 60,
+    }
+    http.mockImplementation(async (path) => {
+      if (path === '/control/presets')
+        return [{ name: '打招呼', code: 0x21010507, value: 0, group: '动作', note: '', danger: false }]
+      if (path === '/control/acquire')
+        return { ...status(true), generation: 'A', performing: '太空步', gestures_ready: ['打招呼'] }
+      return status(path !== '/control/status')
+    })
+    const wrapper = mountPanel()
+    teardown = () => wrapper.unmount()
+    const button = (name: string) => wrapper.findAll('button').find((item) => item.text() === name)
+    await flushPromises()
+    expect(button('停止太空步')).toBeUndefined()
+    await button('申请控制权')?.trigger('click')
+    await button('确认接管')?.trigger('click')
+    await flushPromises()
+    expect(button('打招呼')?.attributes('disabled')).toBeDefined()
+    const stop = button('停止太空步')!
+    expect(stop.attributes('disabled')).toBeUndefined()
+    await stop.trigger('click')
+    await flushPromises()
+    expect(calls('preset')).toHaveLength(1)
+    expect(calls('preset')[0][2]).toMatchObject({ name: '停止动作', confirm: true, generation: 'A', seq: 1 })
+    expect(http.mock.calls.filter(([, method]) => method === 'POST').map(([path]) => path)).toEqual([
+      '/control/acquire',
+      '/control/preset',
+    ])
   })
   it('retains the lease on blur and releases it when the browser document closes', async () => {
     await attach()

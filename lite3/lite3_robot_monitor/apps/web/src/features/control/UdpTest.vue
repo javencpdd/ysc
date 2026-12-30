@@ -4,7 +4,7 @@ import { request } from '@/shared/api/http'
 import type { Preset } from '@/shared/api/types'
 import type { components } from '@/shared/api/generated/v2'
 
-const props = defineProps<{ presets: Preset[]; liveDisabled: boolean }>()
+const props = defineProps<{ presets: Preset[]; liveDisabled: boolean; labels?: Record<string, string> }>()
 const emit = defineEmits<{ live: [Preset] }>()
 
 const formats = [
@@ -160,7 +160,7 @@ async function loopback() {
           :disabled="liveDisabled"
           @click="emit('live', preset)"
         >
-          选择实机指令 · {{ preset.name }}
+          选择实机指令 · {{ labels?.[preset.name] ?? preset.name }}
         </button>
       </div>
       <div v-if="reply" class="packet" role="status">
