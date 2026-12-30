@@ -40,7 +40,7 @@ def validate(root, config, offline=False):
         if not offline and Path(values["publishers"]["setup"][ver]).exists():
             for task in ("bridge", "publisher"):
                 command(rt, values["publishers"], ver, task)
-    expect(control["commissioned"] is False, "本发布通道仅支持未投运的运动服务")
+    expect(control["commissioned"] is False, "现场配置须保持未投运，实机授权由主机管理命令处理")
     expect(control["invert"] == [False, True, False], "设备方向映射不符合本机验收记录")
     expect(not gateway["allow_guest"], "设备网关需要登录")
     if video["enabled"]:

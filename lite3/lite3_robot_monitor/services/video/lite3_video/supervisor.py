@@ -3,6 +3,8 @@
 import asyncio
 from contextlib import suppress
 import logging
+import os
+import signal
 import socket
 import sys
 import time
@@ -13,7 +15,10 @@ from .pipeline import Disabled
 
 logger = logging.getLogger(__name__)
 COMMAND = (sys.executable, "-s", "-B", "-u", "-m", "lite3_video.worker")
+PROBE_TIMEOUT = 30
 MISSING = "未检测到所需的硬件编解码或 WebRTC 组件"
+PROBE_FAILED = "视频自检进程异常退出，请查看服务日志"
+PROBE_TIMED_OUT = "视频组件自检超时，请查看服务日志"
 
 
 async def reap(process, limit):
@@ -29,14 +34,29 @@ async def create_engine(rt):
     cfg = rt.load("video")
     if not cfg["enabled"]:
         return Disabled()
+    started = time.monotonic()
     try:
-        probe = await asyncio.create_subprocess_exec(*COMMAND, "--probe", stdout=asyncio.subprocess.DEVNULL)
-        await reap(probe, 12)
-        if probe.returncode == 0:
-            return Supervisor(rt.device, cfg)
-    except OSError:
-        logger.warning("视频服务自检失败")
-    return Disabled(MISSING)
+        probe = await asyncio.create_subprocess_exec(
+            *COMMAND, "--probe", stdout=asyncio.subprocess.DEVNULL, start_new_session=True
+        )
+    except OSError as error:
+        logger.warning("无法启动视频组件自检 (%s)", error)
+        return Disabled(PROBE_FAILED)
+    try:
+        code = await asyncio.wait_for(probe.wait(), PROBE_TIMEOUT)
+    except (asyncio.TimeoutError, asyncio.CancelledError) as error:
+        # The registry scan may spawn gst-plugin-scanner. Stop the entire probe group.
+        with suppress(ProcessLookupError):
+            os.killpg(probe.pid, signal.SIGKILL)
+        await probe.wait()
+        if isinstance(error, asyncio.CancelledError):
+            raise
+        logger.warning("视频组件自检超过 %s 秒", PROBE_TIMEOUT)
+        return Disabled(PROBE_TIMED_OUT)
+    logger.info("视频组件自检耗时 %.2f 秒，退出码 %s", time.monotonic() - started, code)
+    if code == 0:
+        return Supervisor(rt.device, cfg)
+    return Disabled(MISSING if code == 2 else PROBE_FAILED)
 
 
 class Supervisor:

@@ -2,9 +2,18 @@
 
 import secrets
 from dataclasses import dataclass, field
+from typing import Optional, Tuple
 
 from lite3_contracts.auth import Actor
 from lite3_contracts.errors import require
+
+
+@dataclass
+class MotionTransition:
+    action: str
+    sent_at: int
+    observed: bool = False
+    sitting_since: Optional[int] = None
 
 
 @dataclass
@@ -14,6 +23,11 @@ class Lease:
     generation: str = field(default_factory=lambda: secrets.token_urlsafe(20))
     sequence: int = 0
     armed: bool = False
+    autonomous: bool = False
+    drive_requested_at: int = 0
+    releasing: bool = False
+    feedback_epoch: Optional[Tuple[str, int]] = None
+    transition: Optional[MotionTransition] = None
 
     def check(self, actor, cmd, now, max_age_ns):
         require(

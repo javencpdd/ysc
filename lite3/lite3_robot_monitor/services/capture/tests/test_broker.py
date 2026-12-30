@@ -31,6 +31,10 @@ def test_shared_read_only_and_bounded_queue(tmp_path):
 
     with pytest.raises(Problem):
         request("full", "publishd")
+    with pytest.raises(Problem):
+        request("full", "control")
+    with pytest.raises(Problem):
+        request("control", "state")
     request("status", "publishd")
     for packet in PACKETS.values():
         broker.offer(packet, now[0], 123.0)
@@ -40,6 +44,10 @@ def test_shared_read_only_and_bounded_queue(tmp_path):
     assert set(first["samples"][0]["payload"]) == {"status"}
     assert first["raw"] == []
     assert not request("status", "publishd", cursor=first["cursor"])["samples"]
+    control = request("control", "control")
+    assert control["samples"] == first["samples"] and control["raw"] == []
+    request("control", "control", "release")
+    assert broker.running and list(broker.demands) == ["status"]
     request("full", "state")
     for _ in range(512):
         for packet in PACKETS.values():

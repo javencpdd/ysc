@@ -13,9 +13,16 @@ class MotorOutput:
         if not self.enabled:
             raise PermissionError("运动写入未投运")
         if self._socket is None:
-            self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self._socket.setblocking(False)
-        if self._socket.sendto(packet, self.address) != len(packet):
+            socket.inet_pton(socket.AF_INET, self.address[0])
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                sock.setblocking(False)
+                sock.connect(self.address)
+            except OSError:
+                sock.close()
+                raise
+            self._socket = sock
+        if self._socket.send(packet) != len(packet):
             raise OSError("发送不完整")
 
     def close(self):

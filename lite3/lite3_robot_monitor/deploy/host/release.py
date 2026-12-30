@@ -46,6 +46,15 @@ class Layout:
     def units(self):
         return self.prefix / "etc/systemd/system"
 
+    @property
+    def motion_override(self):
+        return self.units / ("lite3-control@" + self.robot + ".service.d") / "70-motion.conf"
+
+    @property
+    def motion_overrides(self):
+        legacy = self.prefix / "run/systemd/system" / self.motion_override.relative_to(self.units)
+        return self.motion_override, legacy
+
     def release(self, build):
         expect(BUILD.fullmatch(build), "非法版本号")
         return self.base / "releases" / build

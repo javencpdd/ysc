@@ -1,0 +1,484 @@
+"""Exercise the production control policy with a loopback-only UDP receipt."""
+
+import json
+from pathlib import Path
+import socket
+
+import pytest
+
+from lite3_contracts.auth import Actor
+from lite3_contracts.config import Runtime
+from lite3_contracts.envelope import sample
+from lite3_contracts.errors import Problem
+from lite3_control.audit import Audit
+from lite3_control.authority import Authority, DRIVE_PRESETS, SITTING_SETTLE, VELOCITY_PERIOD
+from lite3_control.feedback import Feedback
+from lite3_control.interlock import Interlock
+from lite3_control.protocol import BY_NAME, HEARTBEAT, SOFT_STOP, preset_packets, velocity_packets
+from lite3_control.transport import MotorOutput
+from lite3_control.velocity import ZERO
+from lite3_protocol.decode import decode
+
+
+USER = Actor("operator", "operator", "session", "motion-tab")
+
+
+def snapshot(now, epoch=1, age=0, pose=6, gait=0, action=0):
+    return {
+        "mono_ns": now,
+        "robot_id": "loop",
+        "instance_id": "test",
+        "source_epoch": epoch,
+        "source": {"active": "ros2"},
+        "fields": {
+            k: {"value": value, "age_ms": age, "quality": "fresh"}
+            for k, value in (
+                ("imu", {"roll": 0}),
+                ("joint_angle", [0.0] * 12),
+                ("basic_state_code", pose),
+                ("gait_state_code", gait),
+                ("motion_state_code", action),
+            )
+        },
+    }
+
+
+def test_production_motion_gates_and_stop(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(True)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(("127.0.0.1", 0))
+        receiver.setblocking(False)
+        authority = Authority(
+            settings,
+            MotorOutput(*receiver.getsockname(), True),
+            latch,
+            Audit(tmp_path / "audit.db"),
+            lambda: now,
+            feedback,
+        )
+
+        def drain():
+            result = []
+            while True:
+                try:
+                    result.append(receiver.recv(256))
+                except BlockingIOError:
+                    return result
+
+        def command(action, **args):
+            return authority.handle(USER, dict(action=action, **args))
+
+        try:
+            assert drain() == []
+            command("clear_estop", confirm=True)
+            with pytest.raises(Problem, match="遥测"):
+                command("acquire", confirm=True)
+            feedback.update(snapshot(now, action=1), now)
+            with pytest.raises(Problem, match="停止"):
+                command("acquire", confirm=True)
+            feedback.update(snapshot(now, pose=1), now)
+            assert authority.status(USER)["acquire_ready"]
+            token = command("acquire", confirm=True)["generation"]
+            assert drain() == []
+            seq = 0
+
+            def drive(action, **args):
+                nonlocal seq
+                seq += 1
+                return command(action, generation=token, seq=seq, issued_ns=now, **args)
+
+            assert drive("heartbeat", confirm=True)["heartbeat_active"]
+            assert drain() == [HEARTBEAT]
+            with pytest.raises(Problem, match="静止站立力控"):
+                drive("arm", confirm=True)
+            with pytest.raises(Problem, match="无法执行"):
+                drive("initialize", confirm=True)
+            with pytest.raises(Problem, match="现场确认"):
+                drive("home", confirm=False)
+            assert drain() == []
+            progress = drive("home", confirm=True)
+            assert progress["initializing"] == "home" and not progress["velocity_ready"]
+            assert not latch.locked and Interlock(latch.path, "loop").locked
+            assert drain() == list(preset_packets(BY_NAME["回零"]))
+            with pytest.raises(Problem, match="无法执行"):
+                drive("home", confirm=True)
+            assert drain() == []
+
+            now += 100_000_000
+            feedback.update(snapshot(now, pose=17), now)
+            authority.tick()
+            assert not authority.status(USER)["stand_ready"]
+            now += 100_000_000
+            feedback.update(snapshot(now, pose=1), now)
+            authority.tick()
+            assert authority.status(USER)["stand_ready"] and drain() == []
+            assert not Interlock(latch.path, "loop").locked
+            assert drive("stand", confirm=True)["initializing"] == "stand"
+            assert drain() == list(preset_packets(BY_NAME["起立/趴下"]))
+            now += 100_000_000
+            feedback.update(snapshot(now, pose=5), now)
+            with pytest.raises(Problem, match="静止站立力控"):
+                drive("arm", confirm=True)
+            assert drain() == [HEARTBEAT]
+            now += 100_000_000
+            feedback.update(snapshot(now), now)
+            authority.tick()
+            ready = authority.status(USER)
+            assert ready["feedback_ready"] and not ready["initializing"] and not ready["velocity_ready"]
+            assert drain() == []
+
+            drive("arm", confirm=True)
+            assert drain() == [HEARTBEAT, *velocity_packets(ZERO)]
+            with pytest.raises(Problem, match="自主模式"):
+                drive("velocity", velocity=[0.1, 0, 0])
+            with pytest.raises(Problem, match="未开放"):
+                drive("preset", name="向前跳", confirm=True)
+            assert drain() == []
+            for mode in ("原地模式", "移动模式", "手动模式"):
+                assert not drive("preset", name=mode, confirm=True)["velocity_ready"]
+                assert drain() == list(velocity_packets(ZERO) + preset_packets(BY_NAME[mode]))
+            assert drive("preset", name="扭身体", confirm=True)["performing"] == "扭身体"
+            assert drain() == list(preset_packets(BY_NAME["扭身体"]))
+            with pytest.raises(Problem, match="等待当前动作结束"):
+                drive("velocity", velocity=[0.1, 0, 0])
+            now += 100_000_000
+            feedback.update(snapshot(now, action=2), now)
+            authority.tick()
+            assert authority.status(USER)["performing"] == "扭身体"
+            now += 100_000_000
+            feedback.update(snapshot(now), now)
+            authority.tick()
+            assert authority.status(USER)["last_reason"] == "扭身体完成"
+            drive("preset", name="自主模式", confirm=True)
+            assert drain()[:3] == list(velocity_packets(ZERO))
+            drive("velocity", velocity=[0.1, 0, 0])
+            expect_motion = list(velocity_packets((0.1, 0.0, 0.0)))
+            assert drain() == expect_motion
+            now += VELOCITY_PERIOD
+            authority.tick()
+            assert drain() == expect_motion
+            now += 501_000_000
+            authority.tick()
+            assert drain() == list(velocity_packets(ZERO)) * 3
+            assert not authority.status(USER)["owned"]
+
+            feedback.update(snapshot(now, epoch=2), now)
+            with pytest.raises(Problem, match="申请控制权"):
+                drive("velocity", velocity=[0.1, 0, 0])
+            assert command("acquire", confirm=True)["generation"] != token
+            stop = command("estop")["last_stop"]
+            assert stop["persisted"] and stop["confirmed"] is None
+            assert drain()[-2:] == [SOFT_STOP, SOFT_STOP]
+
+            command("clear_estop", confirm=True)
+            feedback.update(snapshot(now, epoch=2, pose=98), now)
+            token = command("acquire", confirm=True)["generation"]
+            seq = 0
+            drive("heartbeat", confirm=True)
+            drive("initialize", confirm=True)
+            assert drain() == [HEARTBEAT, *preset_packets(BY_NAME["起立/趴下"])]
+            now += 100_000_000
+            feedback.update(snapshot(now, epoch=3, pose=17), now)
+            authority.tick()
+            interrupted = authority.status(USER)
+            assert not interrupted["held"] and interrupted["locked"]
+            assert "来源切换" in interrupted["last_reason"]
+            assert interrupted["last_stop"]["zero_sent"] == 0
+            assert drain() == [SOFT_STOP, SOFT_STOP]
+        finally:
+            authority.close()
+
+
+@pytest.mark.parametrize("stopped_at", [1, 6])
+def test_initial_stand_follows_firmware_feedback(tmp_path, stopped_at):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(("127.0.0.1", 0))
+        receiver.settimeout(0.1)
+        authority = Authority(
+            settings,
+            MotorOutput(*receiver.getsockname(), True),
+            latch,
+            Audit(tmp_path / "audit.db"),
+            lambda: now,
+            feedback,
+        )
+        try:
+            feedback.update(snapshot(now, pose=98), now)
+            grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+            assert not grant["initialize_ready"] and not grant["stand_ready"] and not grant["home_ready"]
+            assert grant["sent"] == grant["heartbeat_sent"] == 0 and not grant["heartbeat_active"]
+            lease = dict(generation=grant["generation"], issued_ns=now)
+            heartbeat = authority.handle(USER, dict(lease, action="heartbeat", confirm=True, seq=1))
+            assert heartbeat["initialize_ready"] and heartbeat["heartbeat_active"]
+            assert receiver.recv(256) == HEARTBEAT
+            for seq, action in enumerate(("home", "stand"), 2):
+                with pytest.raises(Problem, match="无法执行"):
+                    authority.handle(USER, dict(lease, action=action, confirm=True, seq=seq))
+            with pytest.raises(Problem, match="现场确认"):
+                authority.handle(USER, dict(lease, action="initialize", confirm=False, seq=4))
+            progress = authority.handle(USER, dict(lease, action="initialize", confirm=True, seq=5))
+            assert progress["initializing"] == "initialize" and not progress["velocity_ready"]
+            assert progress["heartbeat_active"] and progress["heartbeat_sent"] == 1
+            assert receiver.recv(256) == preset_packets(BY_NAME["起立/趴下"])[0]
+            assert Interlock(latch.path, "loop").locked
+
+            for pose in (9, 17, 1):
+                now += 100_000_000
+                feedback.update(snapshot(now, pose=pose), now)
+                authority.tick()
+                assert authority.status(USER)["initializing"] == "initialize"
+            if stopped_at == 6:
+                now += 100_000_000
+                feedback.update(snapshot(now, pose=5), now)
+                authority.tick()
+                now += 100_000_000
+                feedback.update(snapshot(now), now)
+                authority.tick()
+            else:
+                for _ in range(SITTING_SETTLE // 100_000_000):
+                    now += 100_000_000
+                    feedback.update(snapshot(now, pose=1), now)
+                    authority.tick()
+            ready = authority.status(USER)
+            assert ready["initializing"] is None and not ready["velocity_ready"]
+            assert ready["stand_ready"] == (stopped_at == 1)
+            assert ready["feedback_ready"] == (stopped_at == 6)
+            assert ready["heartbeat_sent"] > 1
+            assert ready["sent"] == ready["heartbeat_sent"] + 1
+            assert not Interlock(latch.path, "loop").locked
+            if stopped_at == 6:
+                assert ready["sit_ready"] and ready["gestures_ready"] == ["扭身体"]
+                sit = authority.handle(USER, dict(lease, action="sit", confirm=True, seq=6, issued_ns=now))
+                assert sit["initializing"] == "sit"
+                for pose in (7, 1):
+                    now += 100_000_000
+                    feedback.update(snapshot(now, pose=pose), now)
+                    authority.tick()
+                assert authority.status(USER)["initializing"] is None
+            assert authority.status(USER)["gestures_ready"] == ["打招呼"]
+            greet = authority.handle(
+                USER, dict(lease, action="preset", name="打招呼", confirm=True, seq=7, issued_ns=now)
+            )
+            assert greet["performing"] == "打招呼" and not greet["velocity_ready"]
+            for pose in (20, 1):
+                now += 100_000_000
+                feedback.update(snapshot(now, pose=pose), now)
+                authority.tick()
+            assert authority.status(USER)["last_reason"] == "打招呼完成"
+        finally:
+            authority.close()
+
+
+def test_feedback_binds_source_and_freshness():
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    for invalid in (snapshot(now, age=500), snapshot(now, pose=8), snapshot(now + 1)):
+        feedback.update(invalid, now)
+        assert not feedback.ready(now)
+    feedback.update(snapshot(now, epoch=4, age=300, gait=2), now)
+    assert feedback.ready(now) and not feedback.low_speed
+    assert feedback.epoch == ("test", 4)
+    assert not feedback.ready(now + 200_000_000)
+    assert "超过有效期" in feedback.stale_reason()
+    feedback.update(snapshot(now, pose=98), now)
+    assert feedback.can_acquire(now) and not feedback.ready(now)
+
+
+class RecordedOutput:
+    def __init__(self):
+        self.packets = []
+
+    def send(self, packet):
+        self.packets.append(packet)
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("exit_action", ["release", "expire", "stop", "feedback_loss"])
+def test_sit_finishes_after_ordinary_release_but_still_allows_stop(tmp_path, exit_action):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        authority.handle(USER, dict(envelope, action="heartbeat", seq=1))
+        assert authority.handle(USER, dict(envelope, action="sit", seq=2))["initializing"] == "sit"
+        assert Interlock(latch.path, "loop").locked
+        if exit_action == "expire":
+            now = authority.lease.expires
+            feedback.update(snapshot(now, pose=7), now)
+            authority.tick()
+        else:
+            action = "stop" if exit_action == "stop" else "release"
+            authority.handle(USER, dict(envelope, action=action, seq=3))
+        if exit_action == "feedback_loss":
+            now += 501_000_000
+            authority.tick()
+        state = authority.status(USER)
+        assert not state["owned"]
+        if exit_action in ("stop", "feedback_loss"):
+            assert state["locked"] and output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
+        else:
+            assert state["held"] and state["initializing"] == "sit" and not state["locked"]
+            with pytest.raises(Problem, match="重新申请"):
+                authority.handle(USER, dict(envelope, action="renew", seq=4, issued_ns=now))
+            with pytest.raises(Problem, match="持有控制权"):
+                authority.handle(USER, {"action": "acquire", "confirm": True})
+            now += 100_000_000
+            feedback.update(snapshot(now, pose=1), now)
+            authority.tick()
+            ready = authority.status(USER)
+            assert not ready["held"] and not ready["locked"] and not ready["heartbeat_active"]
+            assert ready["last_stop"] is None and SOFT_STOP not in output.packets
+            assert not Interlock(latch.path, "loop").locked
+    finally:
+        authority.close()
+
+
+def test_enable_drive_applies_modes_at_zero_and_waits_for_fresh_low_gait(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now, gait=2), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        authority.handle(USER, dict(envelope, action="heartbeat", seq=1))
+        output.packets.clear()
+        opening = authority.handle(USER, dict(envelope, action="enable_drive", seq=2))
+        assert opening["armed"] and not opening["velocity_ready"]
+        assert output.packets == [
+            HEARTBEAT,
+            *velocity_packets(ZERO),
+            *(packet for name in DRIVE_PRESETS for packet in preset_packets(BY_NAME[name])),
+            *velocity_packets(ZERO),
+        ]
+        with pytest.raises(Problem, match="平地低速"):
+            authority.handle(USER, dict(envelope, action="velocity", seq=3, velocity=[0.03, 0, 0]))
+        feedback.update(snapshot(now), now)
+        assert not authority.status(USER)["velocity_ready"]
+        now += 100_000_000
+        feedback.update(snapshot(now), now)
+        authority.tick()
+        assert authority.status(USER)["velocity_ready"]
+        values = (0.03, -0.04, 0.05)
+        authority.handle(
+            USER, dict(envelope, action="velocity", seq=4, issued_ns=now, velocity=list(values))
+        )
+        # The site defaults invert the lateral axis to match the Lite3 direction calibration.
+        assert output.packets[-3:] == list(velocity_packets((0.03, 0.04, 0.05)))
+        authority.handle(USER, dict(envelope, action="velocity", seq=5, issued_ns=now, velocity=[0, 0, 0]))
+        assert output.packets[-3:] == list(velocity_packets(ZERO))
+    finally:
+        authority.close()
+
+
+def test_protection_state_allows_heartbeat_before_firmware_posture_recovery(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now, pose=8), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        connected = authority.handle(USER, dict(envelope, action="heartbeat", seq=1))
+        assert connected["owned"] and connected["heartbeat_active"]
+        assert not connected["initialize_ready"] and not connected["velocity_ready"]
+        with pytest.raises(Problem, match="无法执行"):
+            authority.handle(USER, dict(envelope, action="initialize", seq=2))
+        assert output.packets == [HEARTBEAT]
+        now += 100_000_000
+        feedback.update(snapshot(now, pose=9), now)
+        authority.tick()
+        assert authority.status(USER)["initialize_ready"]
+        assert output.packets == [HEARTBEAT]
+    finally:
+        authority.close()
+
+
+def test_direct_posture_keeps_control_during_ros_status_gaps(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    fixture = Path(__file__).resolve().parents[2] / "fixtures/telemetry/samples.json"
+    posture = decode(bytes.fromhex(json.loads(fixture.read_text())["0x0901"]))["status"]
+    posture.update(motion_state_code=0, motion_state="无动作")
+
+    def delayed_ros_status():
+        selected = snapshot(now, pose=8)
+        for key in ("basic_state_code", "gait_state_code", "motion_state_code"):
+            selected["fields"][key]["age_ms"] = 800
+        return selected
+
+    try:
+        feedback.update(delayed_ros_status(), now)
+        assert not feedback.can_acquire(now)
+        feedback.udp_posture = sample(
+            "different-robot", "sniff", "capture", 1, "0x0901", now, 123.0, {"status": posture}
+        )
+        feedback.update(delayed_ros_status(), now)
+        assert not feedback.can_acquire(now)
+
+        for seq in range(1, 6):
+            if seq > 1:
+                now += 400_000_000
+            received = now - 5_000_000
+            feedback.udp_posture = sample(
+                "loop", "sniff", "capture", seq, "0x0901", received, 123.0, {"status": posture}
+            )
+            feedback.update(delayed_ros_status(), now)
+            assert feedback.posture_source == "udp" and feedback.pose_received == received
+            if seq == 1:
+                grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+                authority.handle(
+                    USER,
+                    dict(
+                        action="heartbeat",
+                        generation=grant["generation"],
+                        seq=1,
+                        issued_ns=now,
+                        confirm=True,
+                    ),
+                )
+            authority.tick()
+            assert authority.status(USER)["owned"]
+
+        # An unchanged packet must not gain a new timestamp as ROS primary samples continue.
+        now += 501_000_000
+        feedback.update(delayed_ros_status(), now)
+        authority.tick()
+        assert not authority.status(USER)["held"]
+        assert all(packet == HEARTBEAT for packet in output.packets)
+
+        feedback.update(snapshot(now), now)
+        assert feedback.can_acquire(now) and feedback.posture_source == "ros2"
+    finally:
+        authority.close()

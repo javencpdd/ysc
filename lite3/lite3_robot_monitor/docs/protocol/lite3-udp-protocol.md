@@ -1,5 +1,7 @@
 # 绝影 Lite3 运动主机 UDP 通讯接口（协议摘录）
 
+最近更新于 2026-12-30
+
 > **来源**：钉钉文档《运动主机通讯接口》（alidocs.dingtalk.com，文档 ID `OlnXRxOLAljEbGLp`）
 > **抓取时间**：2026-09-16
 > **用途**：本工程 `backend/control_protocol.py` 的实现依据。

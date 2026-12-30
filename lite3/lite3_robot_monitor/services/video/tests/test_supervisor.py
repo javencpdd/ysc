@@ -6,6 +6,7 @@ import pytest
 
 from lite3_contracts.config import Runtime
 from lite3_contracts.errors import Problem
+from lite3_video import supervisor
 from lite3_video.supervisor import Supervisor, create_engine
 
 
@@ -13,6 +14,22 @@ def build(tmp_path):
     rt = Runtime(settings=tmp_path)
     entry = Path(__file__).resolve().parents[3] / "tests/fixtures/video/worker.py"
     return Supervisor(rt.device, rt.load("video"), (sys.executable, "-B", str(entry)))
+
+
+def test_startup_reports_timeout_separately_from_missing_components(tmp_path, monkeypatch):
+    (tmp_path / "video.json").write_text('{"enabled":true}')
+    rt = Runtime(settings=tmp_path)
+    monkeypatch.setattr(supervisor, "PROBE_TIMEOUT", 0.5)
+    for command, reason in (
+        ("raise SystemExit(0)", ""),
+        ("raise SystemExit(2)", supervisor.MISSING),
+        ("raise SystemExit(1)", supervisor.PROBE_FAILED),
+        ("import time; time.sleep(60)", supervisor.PROBE_TIMED_OUT),
+    ):
+        monkeypatch.setattr(supervisor, "COMMAND", (sys.executable, "-c", command))
+        engine = asyncio.run(create_engine(rt))
+        assert engine.available == (not reason)
+        assert engine.reason == reason
 
 
 def test_no_demand_no_worker_and_shared_camera(tmp_path):

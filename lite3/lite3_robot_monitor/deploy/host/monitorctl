@@ -1,0 +1,97 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Lite3 运维命令
+
+  monitorctl status                              查看活动版本和各服务
+  monitorctl time                                查看 103 的局域网授时
+  monitorctl logs [服务] [--follow]              查看服务日志，默认 gateway
+  monitorctl restart 服务                        重启指定监控服务
+  monitorctl accounts list                       列出账号和权限
+  monitorctl accounts add|update|delete ...      管理账号
+  monitorctl motion status|enable|disable ...    查询或管理开机默认实机授权
+  monitorctl verify [--source 来源] [--idle]     验收活动版本
+  monitorctl install 版本包 SHA256 [--site 路径] 安装已校验的版本包
+  monitorctl activate 版本 [--source 来源]       切换到已安装的版本
+  monitorctl rollback | recover                  回退或恢复中断的切换
+
+服务包括 gateway、state、control、capture、publishd、video、ros1-bridge 和 ros2-bridge。
+EOF
+}
+
+invalid() {
+    printf '%s\n' "$1" >&2
+    exit 2
+}
+
+admin() {
+    if (( EUID == 0 )); then
+        exec "$@"
+    else
+        exec /usr/bin/sudo -- "$@"
+    fi
+}
+
+service_unit() {
+    case "$1" in
+        gateway|state|control|capture|publishd|video|ros1-bridge|ros2-bridge)
+            printf 'lite3-%s@%s.service\n' "$1" "$robot"
+            ;;
+        *) invalid "请指定监控服务。运行 monitorctl --help 查看名称。" ;;
+    esac
+}
+
+action=${1:-help}
+case "$action" in
+    help|-h|--help) usage; exit 0 ;;
+    status|time|logs|restart|accounts|motion|verify|install|activate|rollback|recover) shift ;;
+    *) invalid "未知命令 $action。运行 monitorctl --help 查看用法。" ;;
+esac
+
+base=/opt/lite3-monitor
+if [[ ! -r "$base/robot-id" ]] || ! read -r robot < "$base/robot-id" ||
+    [[ ! "$robot" =~ ^[A-Za-z][A-Za-z0-9_-]{0,39}$ ]]; then
+    invalid "无法读取已安装的 Lite3 设备 ID。"
+fi
+host="$base/current/admin/deploy/host"
+
+case "$action" in
+    status)
+        (( $# == 0 )) || invalid "用法为 monitorctl status"
+        current=$(readlink -e "$base/current")
+        printf '设备 %s　活动版本 %s\n' "$robot" "${current##*/}"
+        exec /usr/bin/systemctl --no-pager --all list-units \
+            "lite3-monitor@$robot.target" "lite3-*@$robot.service"
+        ;;
+    time)
+        (( $# == 0 )) || invalid "用法为 monitorctl time"
+        exec /usr/bin/timedatectl timesync-status
+        ;;
+    logs)
+        (( $# <= 2 )) || invalid "用法为 monitorctl logs [服务] [--follow]"
+        if [[ $# == 1 && $1 == --follow ]]; then
+            set -- gateway --follow
+        fi
+        unit=$(service_unit "${1:-gateway}")
+        options=()
+        case "${2:-}" in
+            '') ;;
+            --follow) options+=(--follow) ;;
+            *) invalid "用法为 monitorctl logs [服务] [--follow]" ;;
+        esac
+        admin /usr/bin/journalctl --no-pager -n 60 -u "$unit" "${options[@]}"
+        ;;
+    restart)
+        (( $# == 1 )) || invalid "用法为 monitorctl restart 服务"
+        unit=$(service_unit "$1")
+        admin /usr/bin/systemctl restart "$unit"
+        ;;
+    accounts)
+        admin /usr/bin/python3 -IB "$host/manage_accounts.py" "$robot" "$@"
+        ;;
+    motion|verify|install|activate|rollback|recover)
+        admin "$host/entry" "$action" "$robot" "$@"
+        ;;
+esac

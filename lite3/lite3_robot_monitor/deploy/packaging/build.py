@@ -136,8 +136,8 @@ def assemble(root, build):
     for script in ("launch", "ros-env.sh", "preflight.py", "manifest.py", "readiness.py"):
         copy(ROOT / "deploy/host" / script, root / "bin" / script)
     (root / "bin/launch").chmod(0o755)
-    # Older releases remain valid without this optional administrative tool.
-    for name in (*ADMIN, "manage_accounts.py"):
+    # Older releases remain valid without these administrative tools.
+    for name in (*ADMIN, "manage_accounts.py", "motion.py", "monitorctl"):
         rel = "admin/deploy/host/" + name
         copy(ROOT / "deploy/host" / name, root / rel)
         if executable(rel):

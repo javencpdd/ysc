@@ -21,6 +21,7 @@ export LANG=C.UTF-8 PYTHONPATH="$root/env/$service:$root/env/common"
 export ROS_LOG_DIR="$HOME/log"
 if [[ "$service" == video ]]; then
     export GI_TYPELIB_PATH="$root/env/girepository"
+    export XDG_CACHE_HOME="${CACHE_DIRECTORY:-$XDG_CACHE_HOME}"
     export GST_REGISTRY="$XDG_CACHE_HOME/gstreamer-registry.bin"
 fi
 cd "$root"

@@ -1,26 +1,30 @@
 # Lite3 Robot Monitor V2
 
-最近更新于 2026-12-30
+最近更新于 2026-12-31
 
 通过浏览器查看 Lite3 的姿态、里程计、关节、综合状态与按需视频。103 负责采集、选源、ROS 接入、状态发布、视频转码和 Web 服务。120 运行原有厂商服务，并为 103 提供局域网授时。
 
-**打开 [103 监控台](https://192.168.1.103:8443/)**　连接机器人热点，核对设备证书指纹，用分配的账号登录。日常运维使用 `ops`。首次安装的登录信息只保存在部署工作站的受限目录，不进入版本包和 Git。
+**打开 [103 监控台](https://192.168.1.103:8000/)**　连接机器人热点，核对设备证书指纹，用分配的账号登录。旧的 [HTTP 入口](http://192.168.1.103:8000/)会自动跳到同端口的 HTTPS。日常运维使用 `ops`。首次安装的登录信息只保存在部署工作站的受限目录，不进入版本包和 Git。
 
-本站版本为 `v2.0.0-20261230.2`。[103 现场验收记录](docs/plan/05-validation.md)汇总了实测性能、重启、升级与回退结果，并列出尚未投运的功能。
+本站版本为 `v2.0.0-20261231.7`。[103 现场验收记录](docs/plan/05-validation.md)汇总了实测性能、重启、升级与回退结果，以及实机控制的投运条件。
+
+在 103 上进入 `/home/djw/monitor`，运行 `./monitorctl --help` 查看运维命令。工作站同步的手册在同目录的 `docs/` 下。[103 运维入口](docs/operations/deployment.md#103-运维入口)列出了常用命令。
 
 - **看状态与电量**　在「操作台」查看当前生效的来源，再开启同版本状态发布器。两路独立，整套服务重启后都关闭。只想直接查看旁路报文时可固定「手动 sniff」。
 - **切换来源**　提供自动、ROS1 优先、ROS2 优先、手动 sniff 四档。首选 ROS 不可用时先尝试另一版，两版主数据都不可用才自动回退到旁路。
 - **看视频**　进入「视频监控」后主动开启。上限默认 15 FPS，按需选择 5、10、15、20、30 FPS。103 同时限制输出帧率、分辨率和码率，最后一位观众离开后释放本项目的拉流与编码。实际帧率受原流、设备和网络限制。
 - **离线对时**　120 提供局域网时间，103 自动跟随。核对电脑时间后，在「操作台 → 机器人时间」点击「同步电脑时间」并确认。详见[对时与恢复](docs/operations/time.md)。
-- **运动控制**　当前部署通道保持未投运且锁定，控制服务只接受本地 IPC。实际运动未纳入本次验收。
+- **运动控制**　103 已配置开机授权。操作员和管理员接管后点击「开启心跳」。未初始化时手动确认「初始化并站立」。站稳后点击「开启低速移动」。圆形摇杆控制平移，也可手动设定三轴速度并按住发送。`v2.0.0-20261231.8` 新增水平转向摇杆、双指联动和三轴目标读数。切换菜单时速度归零，可在弹窗选择保留控制权。[实机控制手册](docs/operations/motion.md)
 
 [操作说明](docs/operations/usage.md) · [视频与遥测实测](docs/operations/performance.md) · [ROS 订阅](docs/operations/ros.md) · [故障排查](docs/operations/ros-troubleshooting.md) · [部署与回退](docs/operations/deployment.md) · [迁移说明](docs/operations/migration.md)
 
 ## 工程布局
 
+下表的源码路径相对工作站工程目录。
+
 | 目录 | 职责 |
 |---|---|
-| [apps/web](apps/web/) | Vue 3 与 TypeScript。实时监控、视频监控、操作台、诊断四页按路由加载 |
+| [apps/web](apps/web/) | Vue 3 与 TypeScript。实时监控、视频监控、运动控制、操作台、诊断按路由加载 |
 | [services](services/) | `capture` 单采集、`state` 选源与快照、`publishd` 双发布监管、`gateway` HTTPS 与 WS、`video` WebRTC、`control` 租约与持久闭锁 |
 | [packages](packages/) | `protocol` 只读报文与枚举、`contracts` 数据模型与配置、`ipc` 本机通信与身份校验、`ros_adapter` 两版 ROS 共用转换与独立桥入口 |
 | [ros](ros/) | Noetic 与 Foxy 的独立工作区源文件，消息定义由同一契约生成 |
@@ -29,7 +33,7 @@
 | [deploy](deploy/) | `site.py` 现场配置、`clock` 双机对时、`packaging` 离线制品、`host` 预检与版本切换、`systemd` 八个服务和启动目标、[权限与资源](deploy/policies/README.md) |
 | [tools](tools/) · [验证入口](tests/README.md) | 开发环境、生成器、回环仿真、离线检查、契约与集成测试、浏览器、硬件与视频负载测试 |
 | [docs/plan](docs/plan/README.md) | 设计决策、物理路径、[79 项逐文件迁移](docs/plan/migration.csv)与验收规则 |
-| [docs/protocol](docs/protocol/lite3-udp-protocol.md) · [历史记录](docs/history/v1/README.md) | 厂商资料与已停用的 V1 笔记 |
+| [docs/protocol](docs/protocol/lite3-udp-protocol.md) | 厂商协议资料。V1 笔记归档在工作站的 `docs/history/v1/` |
 | `out/` | 仅本机使用的构建、报告、回退包与受限配置。该目录不提交，禁止整体上传 |
 
 ## 本地开发与验证

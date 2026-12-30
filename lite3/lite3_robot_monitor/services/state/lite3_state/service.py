@@ -44,7 +44,7 @@ class State:
             Server(runtime, "state", name, handler, callers)
             for name, handler, callers in (
                 ("ingest", self.ingest, ["ros1-bridge", "ros2-bridge"]),
-                ("read", self.read, ["gateway"]),
+                ("read", self.read, ["gateway", "control"]),
                 ("admin", self.admin, ["gateway"]),
                 ("health", self.health, SERVICES),
             )
@@ -96,6 +96,8 @@ class State:
         return self.registry.report(peer, body, self.clock())
 
     async def read(self, op, body, peer):
+        if peer == "control":
+            require(op == "snapshot", "op", "控制服务只可读取遥测快照", 403)
         now = self.clock()
         self.update(now)
         if op == "snapshot":

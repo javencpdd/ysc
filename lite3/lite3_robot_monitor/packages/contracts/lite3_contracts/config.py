@@ -63,9 +63,7 @@ class Runtime:
             raise ValueError("启用原生订阅前需安装两版消息包")
         if service == "gateway" and self.production and not value["tls"]:
             raise ValueError("生产网关要求 TLS")
-        if service == "gateway" and (
-            value["port"] == value["redirect_port"] or (value["redirect_port"] and not value["tls"])
-        ):
+        if service == "gateway" and value["redirect_port"] and not value["tls"]:
             raise ValueError("网关的引导端口与 TLS 设置冲突")
         if service == "video":
             if value["ice_max_port"] - value["ice_min_port"] + 1 < value["max_viewers"] * 2:

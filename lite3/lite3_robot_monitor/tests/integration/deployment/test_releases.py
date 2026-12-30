@@ -227,6 +227,16 @@ def test_gate_rejects_active_control_and_wrong_primary():
         video={"inputs": 0},
     )
     check_state(sample, "test", "ros2", boot=True)
+    default_motion = dict(
+        sample,
+        services=dict(states, control="idle"),
+        control=dict(sample["control"], locked=False, commissioned=True),
+    )
+    check_state(default_motion, "test", "ros2", boot=True, motion=True)
+    for change in (dict(sent=1), dict(held=True), dict(interlock_valid=False)):
+        invalid = dict(default_motion, control=dict(default_motion["control"], **change))
+        with pytest.raises(ValueError):
+            check_state(invalid, "test", "ros2", boot=True, motion=True)
     for delta in [
         dict(active="sniff"),
         dict(angles=11),

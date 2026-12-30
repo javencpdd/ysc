@@ -65,8 +65,8 @@ def main():
 
         if not gst.init():
             return 2
-    except (OSError, ValueError, ImportError, RuntimeError):
-        logging.warning("视频依赖未就绪")
+    except (OSError, ValueError, ImportError, RuntimeError) as error:
+        logging.warning("视频依赖未就绪 (%s)", error)
         return 2
     if sys.argv[1] == "--probe":
         return 0

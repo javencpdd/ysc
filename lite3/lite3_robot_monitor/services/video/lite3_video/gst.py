@@ -1,6 +1,7 @@
 """Jetson-specific dependency boundary. Import only when media is explicitly enabled."""
 
 import ctypes
+import logging
 import gi
 
 for namespace in ("Gst", "GstWebRTC", "GstSdp"):
@@ -32,7 +33,10 @@ def init():
     # process loader; GStreamer alone opens the plugin with local visibility.
     ctypes.CDLL("libnice.so.10", mode=ctypes.RTLD_GLOBAL)
     Gst.init(None)
-    return all(Gst.ElementFactory.find(name) for name in REQUIRED)
+    missing = [name for name in REQUIRED if Gst.ElementFactory.find(name) is None]
+    if missing:
+        logging.warning("缺少视频组件 %s", ", ".join(missing))
+    return not missing
 
 
 def error_on_bus(pipeline):

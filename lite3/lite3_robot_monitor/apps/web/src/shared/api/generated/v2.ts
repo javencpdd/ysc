@@ -819,6 +819,18 @@ export interface components {
             owned: boolean;
             held: boolean;
             armed: boolean;
+            acquire_ready: boolean;
+            feedback_ready: boolean;
+            initialize_ready: boolean;
+            home_ready: boolean;
+            stand_ready: boolean;
+            sit_ready: boolean;
+            initializing: ("initialize" | "home" | "stand" | "sit") | null;
+            performing: string | null;
+            gestures_ready: string[];
+            velocity_ready: boolean;
+            heartbeat_active: boolean;
+            heartbeat_sent: number;
             owner: string | null;
             remaining_ms: number;
             clock_ns: number;
@@ -1371,7 +1383,7 @@ export interface operations {
                 "X-Lite3-Tab": string;
             };
             path: {
-                action: "stop" | "estop" | "clear_estop" | "acquire" | "arm" | "renew" | "release" | "preset" | "velocity";
+                action: "stop" | "estop" | "clear_estop" | "acquire" | "heartbeat" | "initialize" | "home" | "stand" | "sit" | "arm" | "enable_drive" | "renew" | "release" | "preset" | "velocity";
             };
             cookie?: never;
         };

@@ -1,6 +1,6 @@
 # 02　仓库、构建产物与设备目录
 
-最近更新于 2026-12-30
+最近更新于 2026-12-31
 
 [计划书](README.md) · [逐文件迁移清单](migration.csv) · [服务契约](01-architecture.md)
 
@@ -74,7 +74,7 @@ lite3_robot_monitor/
 |---|---|---|
 | capture | `receiver.py`、`frame_filter.py`、`sample_clock.py`、`broker.py`、`diagnostics.py` | 收包时立即标记时间。限定业务接口、来源及消息，尽早排除视频流量。全量和仅补充两类订阅共用接收器 |
 | state | `inputs.py`、`router.py`、`freshness.py`、`snapshot.py`、`raw_history.py`、`health.py` | 只有 router 选择主源。合并器只能写许可字段，按类型维护时间和清空策略 |
-| gateway | `app.py`、`auth.py`、`clients/`、`routes/{state,sources,publishers,control,video,health}.py`、`ws/{sessions,snapshot_writer}.py` | 不导入 ROS、GStreamer、运动报文编码器。静态资源只指向当前发布的 web 产物 |
+| gateway | `app.py`、`server.py`、`redirect.py`、`auth.py`、`clients/`、`routes/{state,sources,publishers,control,video,health}.py`、`ws/{sessions,snapshot_writer}.py` | `server.py` 接入 HTTPS 或把 HTTP 连接交给 `redirect.py` 跳转。`app.py` 提供网页和应用接口，静态资源取自当前发布的 web 产物 |
 | publishd | `supervisor.py`、`worker.py`、`environment.py`、`input.py` | 为两个固定入口加载隔离环境，用有界管道传样本，按版本维护回执、丢弃数和超时 |
 | control | `authority.py`、`lease.py`、`interlock.py`、`velocity.py`、`protocol.py`、`transport.py`、`audit.py` | 所有运动编码和发送留在此处，无测试重放入口。状态查询不顺带续租 |
 | video | `sessions.py`、`profiles.py`、`pipeline.py`、`webrtc.py`、`budget.py`、`stats.py` | sessions 管观众与超时，pipeline 管单源和编码分支，budget 拒绝超预算请求。与遥测无依赖 |
@@ -99,12 +99,13 @@ lite3_robot_monitor/
 apps/web/src/
 ├── app/
 │   ├── App.vue                         布局与导航
-│   ├── routes.ts                       /monitor /video /console /diagnostics
+│   ├── routes.ts                       /monitor /video /control /console /diagnostics
 │   └── session.ts                      登录状态、设备身份、退出
 ├── pages/
 │   ├── MonitorPage.vue                 状态、曲线、关节、延迟
 │   ├── VideoPage.vue                   独立视频页，无运动控制入口
-│   ├── ConsolePage.vue                 选源、发布开关、授权操作
+│   ├── ControlPage.vue                 运动状态、独占控制权、急停和低速遥控
+│   ├── ConsolePage.vue                 选源、发布开关、对时
 │   └── DiagnosticsPage.vue             质量、接收摘要、控制审计
 ├── features/
 │   ├── telemetry/                       RobotStatus.vue IMUChart.vue JointPanel.vue snapshot.ts

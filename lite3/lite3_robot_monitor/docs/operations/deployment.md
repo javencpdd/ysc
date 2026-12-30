@@ -1,8 +1,8 @@
 # 在另一台 Lite3 上部署、升级与回退
 
-最近更新于 2026-12-30
+最近更新于 2026-12-31
 
-[操作台](usage.md) · [账号管理](accounts.md) · [内部对时](time.md) · [从 V1 迁移](migration.md) · [ROS 接入](ros.md) · [诊断](ros-troubleshooting.md)
+[操作台](usage.md) · [账号管理](accounts.md) · [实机控制](motion.md) · [内部对时](time.md) · [从 V1 迁移](migration.md) · [ROS 接入](ros.md) · [诊断](ros-troubleshooting.md)
 
 一套版本包可以复用于相同平台的机器人。每台机器人单独准备设备配置、账号、证书和对时配对文件。下文以新设备 `lite3-02` 为例。本站 ID 为 `lite3-01`，不要把本站的 `out/access`、`out/clock/lite3-01` 或 `/etc/lite3-monitor` 整体复制给新机。
 
@@ -13,7 +13,7 @@
 | 两台主机 | 120 为运动主机 `192.168.1.120`，103 为感知主机 `192.168.1.103`。不同机器人热点常使用相同地址。每次核对物理设备、热点、SSH 主机指纹和设备 ID，使用各自的 SSH 别名 |
 | 平台 | 已验证 103 为 Xavier NX、Ubuntu 20.04、aarch64、系统 Python 3.8、systemd。对时套件面向相同发行版和架构的 120 和 103。其他版本需先适配系统依赖和 ROS 运行时 |
 | 现场权限 | 工作站有设备管理通道，两端均可使用 sudo。120 要有 `dpkg-deb`、`hwclock`、`/dev/rtc0` 和 chronyd 所需动态库。103 要有 `openssl`、系统 Python 的 `ntplib`、已启用的 `systemd-timesyncd` |
-| 网络 | 103 到 120 的网卡通常是 `eth0`。旁路被动采集 UDP 43897。对时需要 103 到 120 的 UDP 123 和 TCP 46423。浏览器访问 103 的 TCP 8443，TCP 8000 仅跳转 |
+| 网络 | 103 到 120 的网卡通常是 `eth0`。旁路被动采集 UDP 43897。对时需要 103 到 120 的 UDP 123 和 TCP 46423。新机示例从 HTTP 8000 跳转至 HTTPS 8443。本站两种入口同用 8000，HTTP 自动跳转至 HTTPS |
 | ROS | 本机 Noetic、Foxy 各自独立。确认 ROS1 Master 地址、ROS2 Domain ID 和输入话题。缺失的版本显示不可用。多台机器同网运行时应隔离各自的 ROS 图，避免串订阅 |
 | 视频 | 需 Jetson GStreamer 硬件解码、缩放、编码、WebRTC、libnice。103 读取 120 的 RTSP 8554，浏览器至 103 需 UDP 52000 到 52064。先确认相机路径和[容量](performance.md)再启用 |
 
@@ -128,34 +128,66 @@ systemctl list-units "lite3-*@$ROBOT.service" --all --no-pager
 ```
 
 - 核对版本、设备 ID、八个服务、12 个关节和 IMU。运动未投运且锁定，双发布器关闭，视频无人观看。`--idle` 只用于要求空闲的交付检查。
-- 核对指纹，在浏览器打开 `https://<103 地址>:8443/`，按[操作说明](usage.md)登录。查看「操作台 → 机器人时间」来源为本站 120，状态为「局域网已同步」。确认按钮可点，取消不改时。需实际校准时按[离线校准](time.md)执行。
+- 核对指纹，在浏览器打开 `https://<103 地址>:<HTTPS 端口>/`，端口取 `gateway.json` 的 `port`，再按[操作说明](usage.md)登录。查看「操作台 → 机器人时间」来源为本站 120，状态为「局域网已同步」。确认按钮可点，取消不改时。需实际校准时按[离线校准](time.md)执行。
 - 在静止维护窗口进行冷启动复查。确认授时来源恢复、时间偏差正常、控制保持锁定、双发布器关闭、视频空闲。记录设备 ID、构建号、指纹、来源和回退目标。
 - 核对备份完成后，清理两台主机上本次创建的 `$HOME/lite3-install-$ROBOT-$BUILD` 暂存目录，其中包含配对文件。保留独立受限的原始配置、版本、校验值与管理工具以便恢复。
 
 ## 6　日常维护、升级与回退
 
+已配置开机实机授权的站点，先按[实机控制手册](motion.md)停用，再升级或回退。常规版本切换以运动未投运且锁定的状态验收。验收后，在需要远程低速控制的站点为新版本开启一次授权。
+
+### 103 运维入口
+
+本站在 `/home/djw/monitor` 使用 `monitorctl`。它读取已登记的设备 ID，并调用当前 V2 版本的管理工具。各命令按需通过 sudo 取得系统管理权限。
+
+本站 `/etc/lite3-monitor/lite3-01/gateway.json` 设置 `port` 和 `redirect_port` 都为 `8000`、`tls` 为 `true`。从 `v2.0.0-20261231.7` 起可采用同端口入口。HTTP 请求书签会收到 `307`，浏览器跳到同端口的 HTTPS 完成登录。`redirect_port` 设为 `0` 可关闭跳转，也可设为另一个空闲端口供旧书签使用。现场改配置后执行 `./monitorctl restart gateway`，连接恢复后重新登录。回退到早于该版本的网关时使用配套的旧配置，运维入口回退命令会恢复当时保存的配置。
+
+用下面的命令核对本站跳转状态和 `Location`。其他设备使用实际地址和引导端口。
+
+```bash
+curl -sSI http://192.168.1.103:8000/
+```
+
+```bash
+cd /home/djw/monitor
+./monitorctl --help
+./monitorctl status
+./monitorctl time
+./monitorctl motion status
+./monitorctl accounts list
+./monitorctl logs gateway
+```
+
+新机安装 V2 后，把工作站的 `deploy/host/monitorctl` 上传到 103 的暂存目录。带有该入口的发布包也可在解包后使用 `deploy/host/monitorctl`。从脚本所在目录执行 `sudo install -m 0755 monitorctl /home/djw/monitor/monitorctl`。其他站点将目标换成各自的运维目录。
+
 | 路径 | 内容与生命周期 |
 |---|---|
 | `/opt/lite3-monitor/releases/<构建号>/` 和 `/opt/lite3-monitor/current` | 只读版本及活动链接，管理命令在 `current/admin/deploy/host/`，手册在 `current/docs/operations/` |
+| `/home/djw/monitor/`（本站） | `monitorctl` 运维入口和工作站同步的 V2 文档。页首注明「最近更新」，`docs/SYNC.md` 记录本次同步 |
 | `/etc/lite3-monitor/<设备 ID>/` | 现场配置、两个 ROS 环境、账号校验、证书与配对文件。普通升级保留 |
 | `/run/lite3-monitor/<设备 ID>/` | 本次启动的套接字和运行缓存 |
+| `/var/cache/lite3-monitor/<设备 ID>/video/` | GStreamer 插件索引，由视频服务管理，重启后复用。目录中无视频帧 |
 | `/var/lib/lite3-monitor/<设备 ID>/control/` | 持久控制锁与审计，回退不解锁 |
 | `/var/backups/lite3-monitor/` | 管理员专用升级记录、配置和单元副本，须保密 |
 | `/etc/systemd/system/lite3-*@.service` | 八个模板服务与 `lite3-monitor@<设备 ID>.target` |
 | `/opt/lite3-clock/` 与 `/etc/lite3-clock/` | 120 的授时程序与站点配置。独立于监控台升级，撤回见[对时手册](time.md) |
 
-**普通升级** 只需把新版本包传到 103 的全新暂存目录。用原设备 ID 和新构建号、校验值，执行第 4 步到解出管理工具为止。使用下面的安装命令，再按第 5 步切换、验收。不要带 `--site`，也无需重新生成账号或密钥。已有监控台首次增加对时时，另外执行第 3 步与第 4 步中的 clock 目录校验和 monitor 安装，跳过 bootstrap。
+**普通升级** 把新版本包传到 103，校验 SHA-256。从运维目录使用下面的命令安装、切换和验收。`BUILD` 和 `DIGEST` 使用本次构建的值，示例假设归档已传到该目录。使用现场可用的数据源。已有监控台首次增加对时时，另外执行第 3 步与第 4 步中的 clock 目录校验和 monitor 安装，跳过 bootstrap。
 
 ```bash
-sudo deploy/host/install.sh "$ROBOT" "$PWD/$BUILD.tar.gz" "$DIGEST"
-sudo deploy/host/preflight.sh "/opt/lite3-monitor/releases/$BUILD" "/etc/lite3-monitor/$ROBOT"
+cd /home/djw/monitor
+./monitorctl install "./$BUILD.tar.gz" "$DIGEST"
+./monitorctl activate "$BUILD" --source ros2
+./monitorctl verify --source ros2 --idle
 ```
 
 **日常检查** 使用活动版本内的工具。网关重启需重新登录，已启动的状态发布器继续运行。重启 publishd 会关闭两路发布器。状态服务重启恢复首选模式。修改视频配置后先预检，重启视频服务会中断观看。
 
 ```bash
-sudo /opt/lite3-monitor/current/admin/deploy/host/verify.sh "$ROBOT"
-sudo journalctl -u "lite3-gateway@$ROBOT" -u "lite3-state@$ROBOT" -n 60 --no-pager
+./monitorctl status
+./monitorctl logs gateway
+./monitorctl logs state
+./monitorctl restart gateway
 ```
 
-**故障恢复** 常规切换失败会尝试恢复上一套。掉电或进程中断且有未完成记录时，从受信的同版管理目录执行 `sudo deploy/host/recover.sh "$ROBOT"`。主动退回上一个版本时单独执行 `sudo deploy/host/rollback.sh "$ROBOT"`。两项命令不要连续盲跑。回退到 V2 后再次运行 `verify.sh "$ROBOT" --idle`。全新空机首次回退可能恢复为无活动监控服务，V1 回退按迁移手册核对只读限制。保留故障现场和审计记录，不手工删除控制锁。
+**故障恢复** 常规切换失败会尝试恢复上一套。掉电或进程中断且有未完成记录时运行 `./monitorctl recover`。若活动版本目录不可访问，从受信的同版管理目录执行 `sudo deploy/host/recover.sh "$ROBOT"`。主动退回上一个版本使用 `./monitorctl rollback`。回退到 V2 后运行 `./monitorctl verify --idle`。全新空机首次回退可能恢复为无活动监控服务，V1 回退按迁移手册核对只读限制。保留故障现场和审计记录，不手工删除控制锁。

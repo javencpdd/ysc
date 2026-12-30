@@ -60,7 +60,7 @@ def check_v1(status):
     )
 
 
-def check_state(summary, robot, source=None, boot=False, video=False):
+def check_state(summary, robot, source=None, boot=False, video=False, motion=False):
     units = summary["services"]
     expect(summary["robot"] == robot and summary["ready"], "主遥测未就绪")
     expect(
@@ -73,15 +73,28 @@ def check_state(summary, robot, source=None, boot=False, video=False):
         "尚未收齐服务心跳",
     )
     control = summary["control"]
-    expect(
-        units["control"] == "disabled"
-        and control["sent"] == control["failed"] == 0
-        and control.get("commissioned") is False
-        and control.get("held") is False
-        and control.get("interlock_valid") is True
-        and control.get("locked") is True,
-        "运动输出未关闭或锁状态无效",
-    )
+    if motion:
+        expect(
+            units["control"] in ("locked", "idle", "active")
+            and control.get("commissioned") is True
+            and control.get("interlock_valid") is True,
+            "运动服务或联锁状态异常",
+        )
+        if boot:
+            expect(
+                control["sent"] == control["failed"] == 0 and control.get("held") is False,
+                "启动后存在控制权或运动报文",
+            )
+    else:
+        expect(
+            units["control"] == "disabled"
+            and control["sent"] == control["failed"] == 0
+            and control.get("commissioned") is False
+            and control.get("held") is False
+            and control.get("interlock_valid") is True
+            and control.get("locked") is True,
+            "运动输出未关闭或锁状态无效",
+        )
     expect(summary["receivers"] in (0, 1), "检查采集实例数")
     if boot:
         expect(summary["publishers"] == {"ros1": "off", "ros2": "off"}, "启动后存在发布者")
@@ -158,6 +171,10 @@ class Host:
     def check_disabled(self):
         cfg = json.loads((self.fs.config / "control.json").read_text())
         expect(cfg.get("commissioned") is False, "请在运动通道关闭后切换")
+        expect(
+            not any(path.exists() or path.is_symlink() for path in self.fs.motion_overrides),
+            "请先在主机停用实机运动授权",
+        )
 
     def check_before(self, active):
         vendor = main_pid(VENDOR)
@@ -293,7 +310,14 @@ class Host:
                 )
                 expect(live["build"] == build and live["robot_id"] == self.fs.robot, "网关身份或版本不符")
                 summary = self.v2_read(build)
-                check_state(summary, self.fs.robot, source, boot, video)
+                check_state(
+                    summary,
+                    self.fs.robot,
+                    source,
+                    boot,
+                    video,
+                    motion=any(path.exists() or path.is_symlink() for path in self.fs.motion_overrides),
+                )
                 expect(not vendor or main_pid(VENDOR) == vendor, "厂商 transfer 进程发生变化")
                 expect(not any(main_pid(unit) for unit in LEGACY), "V1 实例意外存活")
                 return dict(summary, build=build)

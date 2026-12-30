@@ -1,6 +1,6 @@
 # 验证入口与现场边界
 
-最近更新于 2026-12-30
+最近更新于 2026-12-31
 
 从[工程根目录](../README.md)执行。`tools/dev/test.sh -q` 跑离线套件，使用回环地址、临时目录、合成消息或内存传输。实机测试均需单独调用。下表对应[阶段验收](../docs/plan/04-delivery.md)。
 
@@ -9,7 +9,7 @@
 | C01 至 C04 | [控制权与进程](integration/control/) 和 `services/control/`。验证过期清零、旧代次拒绝、审计、控制锁和强杀后恢复。所有模拟输出留在临时环境 |
 | T01 至 T04 | [协议样本](fixtures/telemetry/)、[契约](contracts/)、[选源](integration/state/) 和 [完整链路](integration/test_monitor.py)。独立过期、乱序、空数组、切源和重新连接 |
 | R01 至 R03 | [发布与切换](integration/ros/) 及 [隔离 ROS 图](hardware/isolated_ros.py)。外部节点逐字段比较 7 个话题。实际设备另用[只读订阅器](hardware/live_consumer.py) |
-| W01 | `tests/browser/run.sh` 启动独立模拟器。确认三种角色、四个窗口、慢连接、路由和移动端布局，报告保存在 `out/reports/browser/` |
+| W01 | `tests/browser/run.sh` 启动独立模拟器。确认角色、四个窗口、慢连接、路由和移动端布局。用鼠标及双指触控核对平移与转向合成、单杆释放、取消触摸、手动速度与三轴归零。报告保存在 `out/reports/browser/` |
 | V01 | `services/video/tests/`、[视频测量](performance/video/) 和 [模拟续租](performance/video/lease_lab.py) |
 | 内部授时与校准 | [配对、时间回执与新机安装](integration/deployment/test_clock.py)。回环 TCP 和真实网关调用使用模拟改时函数，验证权限、预览失效、联锁、重复提交、时间来源和恢复。浏览器模拟确认与取消，不操作系统时钟 |
 | D01 | [安装与切换](integration/deployment/)。临时安装树、故障恢复、完整性、TLS 登录、WSS 与 systemd 模板。`python3 -B -m tools.dev.verify_bundle "$BUILD"` 在临时目录试装实际制品 |
@@ -20,7 +20,7 @@
 
 ## 现场验证
 
-以下入口会占用真实测量窗口。先完成版本检查，确保无人操作、两路发布都关闭、视频无观众。使用工作站受限目录 `out/access/lite3-01/` 中的登录信息和从 103 核实的公开证书 `tls.crt`。不需要复制设备私钥。`--production` 指向 HTTPS 8443。视频工具的 `--isolated` 指向测试端口 18443，采用单独的 `out/dev/config/` 登录和证书。两者只可选择其一。
+以下入口会占用真实测量窗口。先完成版本检查，确保无人操作、两路发布都关闭、视频无观众。使用工作站受限目录 `out/access/lite3-01/` 中的登录信息和从 103 核实的公开证书 `tls.crt`。不需要复制设备私钥。`--production` 指向本站 HTTPS 8000。视频工具的 `--isolated` 指向测试端口 18443，采用单独的 `out/dev/config/` 登录和证书。两者只可选择其一。
 
 - `python3 -B tests/hardware/console_check.py idle --build "$BUILD"` 只验证冷启动状态。`sources` 检查四种选源模式。`ros2` 与 `dual` 在 `--hold` 指定的秒数内临时开启对应发布器。用[订阅脚本](hardware/live_consumer.py)在 103 的对应干净 ROS 环境中验收，测试结束恢复双关闭和 ROS2 优先。
 - `fallback` 与 `restart` 仅配合单元维护演练。前者在脚本提示后停、启两座 V2 桥，后者依次重启 V2 网关与发布管理服务。测试脚本不代替管理员操作 systemd。不要停止厂商服务。若测量异常中断，确认版本后用 `restore` 恢复交付状态，再执行 `idle`。

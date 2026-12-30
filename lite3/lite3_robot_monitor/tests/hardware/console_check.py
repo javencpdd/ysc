@@ -13,7 +13,7 @@ import httpx
 from lite3_protocol.status import STATUS_KEYS
 
 ROOT = Path(__file__).resolve().parents[2]
-ORIGIN = "https://192.168.1.103:8443"
+ORIGIN = "https://192.168.1.103:8000"
 ACCESS = ROOT / "out/access/lite3-01"
 VERSIONS = ("ros1", "ros2")
 OFF = {"ros1": "off", "ros2": "off"}

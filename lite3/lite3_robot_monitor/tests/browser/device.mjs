@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core')
 
 export async function device(production) {
   const folder = production ? 'out/access/lite3-01' : 'out/dev/config'
-  const base = 'https://192.168.1.103:' + (production ? 8443 : 18443)
+  const base = 'https://192.168.1.103:' + (production ? 8000 : 18443)
   const cert = new X509Certificate(await readFile(folder + '/tls.crt'))
   assert.equal(cert.checkIP('192.168.1.103'), '192.168.1.103')
   const key = cert.publicKey.export({ type: 'spki', format: 'der' })

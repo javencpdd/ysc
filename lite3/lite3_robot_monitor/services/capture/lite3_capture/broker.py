@@ -1,4 +1,4 @@
-"""Coalesce by message code. Both ROS versions share one status-only demand."""
+"""Coalesce by message code. The publishers and control share a single receiver."""
 
 import asyncio
 import time
@@ -12,7 +12,7 @@ from lite3_protocol.decode import decode, header
 from .diagnostics import Diagnostics
 
 STATUS = "0x0901"
-PEERS = {"status": "publishd", "full": "state"}
+PEERS = {"status": "publishd", "control": "control", "full": "state"}
 
 
 class Broker:
@@ -63,12 +63,12 @@ class Broker:
         cursor = {"epoch": self.health.epoch}
         same = previous.get("epoch") == self.health.epoch
         for code, (frame, packet) in self.latest.items():
-            if mode == "status" and code != STATUS:
+            if mode != "full" and code != STATUS:
                 continue
             cursor[code] = frame["seq"]
             if same and previous.get(code) == frame["seq"]:
                 continue
-            if mode == "status":
+            if mode != "full":
                 samples.append(dict(frame, payload={"status": frame["payload"]["status"]}))
             else:
                 samples.append(frame)

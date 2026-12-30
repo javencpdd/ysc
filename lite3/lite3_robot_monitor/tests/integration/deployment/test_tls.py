@@ -7,7 +7,7 @@ import socket
 from tempfile import TemporaryDirectory
 
 import httpx
-import uvicorn
+import pytest
 
 from deploy.host.provision import generate_tls
 from lite3_capture.broker import Broker
@@ -16,6 +16,7 @@ from lite3_control.audit import Audit
 from lite3_control.authority import Authority
 from lite3_control.interlock import Interlock
 from lite3_control.service import Service
+from lite3_gateway.__main__ import create_server
 from lite3_gateway.app import create_app
 from lite3_gateway.auth import account
 from lite3_publishd.supervisor import Supervisor
@@ -29,15 +30,22 @@ from tools.simulate.console import NoNetwork, Synthetic, sensors
 
 def read_site(base, plain):
     with httpx.Client(trust_env=False, follow_redirects=False) as bookmarks:
-        for path in ("/", "/monitor", "/console", "/diagnostics", "/video", "/api/v2/live"):
+        for path in ("/", "/monitor", "/console", "/diagnostics", "/video", "/control", "/api/v2/live"):
             reply = bookmarks.get(plain + path)
             assert reply.status_code == 307
             assert reply.headers["location"] == base + ("/" if path.startswith("/api/") else path)
             assert reply.content == b""
+        reply = bookmarks.head(plain + "/")
+        assert reply.status_code == 307 and reply.headers["location"] == base + "/"
+        with pytest.raises(httpx.TransportError):
+            bookmarks.get(plain, headers={"Host": "unlisted.test"})
+        with pytest.raises(httpx.TransportError):
+            bookmarks.post(plain + "/api/v2/auth/login")
     app = console_check.Console("dev")
     app.login()
     try:
         app.idle()
+        assert app.api.get(base + "/control").text == "<body>Lite3 test shell</body>"
         assert app.api.build_request("GET", plain).headers.get("cookie") is None
         with telemetry.open_channel(app) as channel:
             reader = telemetry.Receiver("ros2", False)
@@ -87,17 +95,11 @@ async def exercise(folder, listener, redirect_port, monkeypatch):
         Service(rt, control),
         VideoService(rt, engine),
     ]
-    app = create_app(rt, {"ops": account("simulation-only", "ops")}, redirect=True)
-    server = uvicorn.Server(
-        uvicorn.Config(
-            app,
-            access_log=False,
-            proxy_headers=False,
-            log_level="error",
-            ssl_certfile=str(folder / "tls.crt"),
-            ssl_keyfile=str(folder / "tls.key"),
-        )
-    )
+    web = folder / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<body>Lite3 test shell</body>")
+    app = create_app(rt, {"ops": account("simulation-only", "ops")}, web=web, redirect=True)
+    server = create_server(app)
     jobs = [asyncio.create_task(s.run(stop)) for s in services]
     source = asyncio.create_task(sensors(state, "ros2"))
     api = asyncio.create_task(server.serve(sockets=[listener]))
@@ -124,11 +126,14 @@ async def exercise(folder, listener, redirect_port, monkeypatch):
         await asyncio.gather(*jobs)
 
 
-def test_device_certificate_redirect_and_push(monkeypatch):
+@pytest.mark.parametrize("same_port", [False, True], ids=["separate-ports", "shared-port"])
+def test_device_certificate_redirect_and_push(monkeypatch, same_port):
     with TemporaryDirectory(dir="/tmp") as folder, socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
-        with socket.socket() as second:
-            second.bind(("127.0.0.1", 0))
-            redirect_port = second.getsockname()[1]
+        redirect_port = listener.getsockname()[1]
+        if not same_port:
+            with socket.socket() as second:
+                second.bind(("127.0.0.1", 0))
+                redirect_port = second.getsockname()[1]
         asyncio.run(exercise(Path(folder), listener, redirect_port, monkeypatch))

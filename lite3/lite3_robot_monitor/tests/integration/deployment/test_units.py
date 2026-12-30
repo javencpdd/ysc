@@ -48,6 +48,7 @@ def test_complete_unit_set_and_restart_boundaries():
             assert "StateDirectoryMode=0700" in unit
         if service == "video":
             assert "MemoryMax=" in unit and "CPUQuota=" in unit
+            assert "CacheDirectory=lite3-monitor/%i/video" in unit.splitlines()
         assert not any("lite3-gateway@" in line for line in unit.splitlines())
 
 

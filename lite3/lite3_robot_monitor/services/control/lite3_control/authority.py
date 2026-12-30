@@ -7,22 +7,60 @@ import time
 
 from lite3_contracts.errors import Problem, require
 
-from .lease import Lease
+from .feedback import (
+    ADJUSTING_POSTURE,
+    GREETING,
+    HOMING,
+    PREPARING_TO_STAND,
+    RISING,
+    SITTING,
+    SITTING_DOWN,
+    STANDING,
+    UNINITIALIZED,
+)
+from .lease import Lease, MotionTransition
 from .protocol import BY_NAME, HEARTBEAT, PRESETS, SOFT_STOP, preset_packets, velocity_packets
 from .velocity import ZERO, check_settings, clamp
 
 NS = 1_000_000_000
+VELOCITY_PERIOD = 40_000_000
+LIVE_PRESETS = ("平地低速", "原地模式", "移动模式", "自主模式", "手动模式")
+DRIVE_PRESETS = ("移动模式", "平地低速", "自主模式")
+GESTURES = {"扭身体": (STANDING, STANDING, 2), "打招呼": (SITTING, GREETING, 0)}
+INITIALIZATION_TIMEOUT = 20 * NS
+SITTING_SETTLE = 2 * NS
+INITIALIZATION_STATES = {
+    "initialize": (UNINITIALIZED, ADJUSTING_POSTURE),
+    "home": (SITTING,),
+    "stand": (SITTING,),
+    "sit": (STANDING,),
+}
+INITIALIZATION_PRESETS = {
+    "initialize": "起立/趴下",
+    "home": "回零",
+    "stand": "起立/趴下",
+    "sit": "起立/趴下",
+}
+STANDING_SEQUENCE = (SITTING, PREPARING_TO_STAND, RISING, STANDING)
+INITIALIZATION_PROGRESS = {
+    "initialize": (UNINITIALIZED, ADJUSTING_POSTURE, HOMING) + STANDING_SEQUENCE,
+    "home": (SITTING, HOMING),
+    "stand": STANDING_SEQUENCE,
+    "sit": (STANDING, SITTING_DOWN, SITTING),
+}
+INITIALIZATION_LABELS = {"initialize": "初始化并站立", "home": "关节回零", "stand": "站立", "sit": "趴下"}
 logger = logging.getLogger(__name__)
 
 
 class Authority:
-    def __init__(self, settings, output, interlock, audit, clock=time.monotonic_ns):
+    def __init__(self, settings, output, interlock, audit, clock=time.monotonic_ns, feedback=None):
         check_settings(settings)
         self.settings = settings
         self.clock = clock
         self.output = output
         self.lock = interlock
         self.audit = audit
+        self.feedback = feedback
         self.lease_ns = int(settings["lease_seconds"] * NS)
         self.velocity_ns = int(settings["velocity_seconds"] * NS)
         self.period = int(settings["heartbeat_seconds"] * NS)
@@ -30,8 +68,12 @@ class Authority:
         self.velocity = ZERO
         self.velocity_deadline = 0
         self.next_beat = 0
+        self.next_velocity = 0
         self.sent = self.failed = 0
-        self.last_reason = "未启用"
+        self.heartbeat_sent = 0
+        self.last_reason = "本地急停锁已锁定" if interlock.locked else "待命"
+        if not settings["commissioned"]:
+            self.last_reason = "未投运"
         self.last_stop = None
         self.audit_ok = True
 
@@ -51,6 +93,8 @@ class Authority:
                 self.output.send(packet)
                 count += 1
                 self.sent += 1
+                if packet == HEARTBEAT:
+                    self.heartbeat_sent += 1
             except OSError:
                 self.failed += 1
                 if stop_on_failure:
@@ -60,15 +104,68 @@ class Authority:
     def _reset_velocity(self):
         self.velocity = ZERO
         self.velocity_deadline = 0
+        self.next_velocity = 0
+
+    def _feedback_ready(self, now):
+        return self.feedback is None or self.feedback.ready(now)
+
+    def _acquire_ready(self, now):
+        return self.feedback is None or self.feedback.can_acquire(now)
+
+    def _transition_ready(self, action, now):
+        lease = self.lease
+        origins = (GESTURES[action][0],) if action in GESTURES else INITIALIZATION_STATES[action]
+        return bool(
+            self.feedback is not None
+            and lease
+            and self.next_beat
+            and lease.transition is None
+            and self.velocity == ZERO
+            and self.feedback.epoch == lease.feedback_epoch
+            and self.feedback.fresh(now)
+            and self.feedback.stationary
+            and self.feedback.pose in origins
+        )
+
+    def _velocity_ready(self, now):
+        lease = self.lease
+        return bool(
+            lease
+            and lease.armed
+            and lease.transition is None
+            and (
+                self.feedback is None
+                or (
+                    lease.autonomous
+                    and self._feedback_ready(now)
+                    and self.feedback.low_speed
+                    and self.feedback.pose_received > lease.drive_requested_at
+                )
+            )
+        )
+
+    def _release(self, reason):
+        lease = self.lease
+        if lease and lease.transition and lease.transition.action == "sit":
+            if not lease.releasing:
+                # Finish the already requested sit under the normal feedback and timeout checks.
+                lease.releasing = True
+                self.last_reason = "等待趴稳，控制权已释放"
+                self._log(lease.owner, "release_pending", reason, waiting_for="sit")
+            return
+        self._revoke(reason)
 
     def _revoke(self, reason, record=True):
         previous = self.lease
         self.lease = None
         self._reset_velocity()
+        self.next_beat = 0
         self.last_reason = reason
-        if previous and previous.armed:
-            count = self._send(velocity_packets(ZERO), stop_on_failure=False)
-            if count != 3:
+        if previous and previous.transition:
+            self._latch_stop(reason, zero=previous.armed)
+        elif previous and previous.armed:
+            packets = velocity_packets(ZERO) * (3 if self.feedback is not None else 1)
+            if self._send(packets, stop_on_failure=False) != len(packets):
                 self.last_reason += "，零速未全部发送"
         self.output.close()
         if previous and record:
@@ -79,30 +176,126 @@ class Authority:
             self._revoke("指令发送失败")
             raise Problem("transport", "指令发送失败，已撤销控制权", 503)
 
+    def _begin_transition(self, actor, action, cmd, now):
+        require(cmd.get("confirm") is True, "confirm", "请在现场确认动作", 409)
+        require(self._transition_ready(action, now), "pose", "当前状态无法执行该动作", 409)
+        try:
+            self.lock.lock_on_restart()
+        except OSError as exc:
+            self._revoke("动作安全锁写入失败")
+            raise Problem("persist", self.last_reason, 503) from exc
+        if action == "sit":
+            self.lease.armed = self.lease.autonomous = False
+            self.lease.drive_requested_at = 0
+        self.lease.transition = MotionTransition(action, now)
+        preset = BY_NAME[INITIALIZATION_PRESETS.get(action, action)]
+        self._deliver(preset_packets(preset))
+        self.last_reason = "已请求" + INITIALIZATION_LABELS.get(action, action) + "，等待机器人反馈"
+        self._log(actor, action, self.last_reason)
+
+    def _check_transition(self, now):
+        pending = self.lease.transition
+        feedback = self.feedback
+        if now >= pending.sent_at + INITIALIZATION_TIMEOUT:
+            self._revoke("动作等待超时，已请求急停")
+            return
+        if feedback.pose_received <= pending.sent_at:
+            return
+        action = pending.action
+        if action in GESTURES:
+            origin, pose, motion = GESTURES[action]
+            if (feedback.pose, feedback.motion) == (pose, motion):
+                pending.observed = True
+                return
+            if (feedback.pose, feedback.motion) != (origin, 0):
+                self._revoke("原厂动作反馈异常，已请求急停")
+                return
+            if not pending.observed:
+                return
+            reason = action + "完成"
+        elif not feedback.stationary or feedback.pose not in INITIALIZATION_PROGRESS[action]:
+            self._revoke("姿态切换期间反馈异常，已请求急停")
+            return
+        elif action == "home":
+            pending.observed |= feedback.pose == HOMING
+            if not pending.observed or feedback.pose != SITTING:
+                return
+            reason = "回零完成，等待手动站立"
+        elif action == "sit":
+            if feedback.pose != SITTING:
+                return
+            reason = "已趴稳"
+        elif feedback.pose == STANDING:
+            reason = "站立力控就绪，等待启动零速保持"
+        elif action == "initialize" and feedback.pose == SITTING:
+            # A firmware startup can pause in sitting before continuing to stand.
+            if pending.sitting_since is None:
+                pending.sitting_since = now
+            if now < pending.sitting_since + SITTING_SETTLE:
+                return
+            reason = "初始化后已趴稳，等待手动站立"
+        else:
+            pending.sitting_since = None
+            return
+        try:
+            self.lock.store(False)
+        except OSError:
+            self._revoke("动作结束后无法更新控制锁，已请求急停")
+            return
+        self.lease.transition = None
+        self.last_reason = reason
+        self._log(self.lease.owner, action, reason)
+        if self.lease and self.lease.releasing:
+            self._revoke("已趴稳，控制权已释放")
+
+    def _feedback_loss(self, now):
+        if not self.feedback.fresh(now):
+            return "运动遥测失效（" + self.feedback.stale_reason() + "），已撤销控制权"
+        if self.feedback.epoch != self.lease.feedback_epoch:
+            return "运动遥测来源切换，已撤销控制权"
+        if self.lease.armed and self.lease.transition is None and not self._feedback_ready(now):
+            return "机器人退出站立力控，已撤销控制权"
+        if self.velocity != ZERO and not self.feedback.low_speed:
+            return "机器人步态改变，已撤销控制权"
+        return None
+
     def tick(self):
         """Independent of HTTP. A heartbeat never extends a command or an operator lease."""
         now = self.clock()
         if not self.lease:
             return
-        if now >= self.lease.expires:
-            self._revoke("控制租约已过期")
-            return
-        if not self.lease.armed:
-            return
-        if self.velocity != ZERO and now >= self.velocity_deadline:
+        if self.feedback is not None:
+            reason = self._feedback_loss(now)
+            if reason:
+                self._revoke(reason)
+                return
+        if now >= self.lease.expires and not self.lease.releasing:
+            self._release("控制租约已过期")
+            if not self.lease:
+                return
+        if self.lease.transition:
+            self._check_transition(now)
+        elif not self.lease.armed and not self._acquire_ready(now):
+            self._revoke("机器人状态变化，已撤销控制权")
+        if self.lease and self.lease.drive_requested_at and self._velocity_ready(now):
+            self.lease.drive_requested_at = 0
+            self.last_reason = "低速移动就绪"
+        if self.lease and self.velocity != ZERO and now >= self.velocity_deadline:
             self._reset_velocity()
             self._deliver(velocity_packets(ZERO))
             self._log(self.lease.owner, "velocity_timeout", "速度已清零")
-        if self.lease and now >= self.next_beat:
+        if self.lease and self.next_beat and now >= self.next_beat:
             self.next_beat = now + self.period
             self._deliver((HEARTBEAT,))
-            if self.velocity != ZERO:
-                self._deliver(velocity_packets(self.velocity))
+        if self.lease and self.velocity != ZERO and now >= self.next_velocity:
+            self.next_velocity = now + VELOCITY_PERIOD
+            self._deliver(velocity_packets(self.velocity))
 
     def status(self, actor):
         lease = self.lease
         now = self.clock()
-        owned = bool(lease and lease.owner == actor)
+        owned = bool(lease and not lease.releasing and lease.owner == actor)
+        transition = lease.transition.action if lease and lease.transition else None
         return {
             "robot_id": self.lock.robot,
             "commissioned": self.settings["commissioned"],
@@ -112,8 +305,22 @@ class Authority:
             "owned": owned,
             "held": bool(lease),
             "armed": bool(lease and lease.armed),
-            "owner": lease.owner.name if lease and actor.role != "viewer" else None,
-            "remaining_ms": max(0, (lease.expires - now) // 1_000_000) if lease else 0,
+            "acquire_ready": self._acquire_ready(now),
+            "feedback_ready": self._feedback_ready(now),
+            "initialize_ready": owned and self._transition_ready("initialize", now),
+            "home_ready": owned and self._transition_ready("home", now),
+            "stand_ready": owned and self._transition_ready("stand", now),
+            "sit_ready": owned and self._transition_ready("sit", now),
+            "initializing": transition if transition in INITIALIZATION_STATES else None,
+            "performing": transition if transition in GESTURES else None,
+            "gestures_ready": [name for name in GESTURES if owned and self._transition_ready(name, now)],
+            "velocity_ready": self._velocity_ready(now),
+            "heartbeat_active": bool(lease and self.next_beat),
+            "heartbeat_sent": self.heartbeat_sent,
+            "owner": lease.owner.name if lease and not lease.releasing and actor.role != "viewer" else None,
+            "remaining_ms": max(0, (lease.expires - now) // 1_000_000)
+            if lease and not lease.releasing
+            else 0,
             "clock_ns": now,
             "limits": self.settings["limits"],
             "invert": self.settings["invert"],
@@ -124,19 +331,16 @@ class Authority:
             "failed": self.failed,
         }
 
-    def emergency_stop(self, actor):
-        """Latch locally first. Transport delivery cannot attest physical stop."""
-        actor.allow("ops", "operator")
-        self.lease = None
-        self._reset_velocity()
-        self.last_reason = "急停锁定"
+    def _latch_stop(self, reason, zero=True):
+        self.last_reason = reason
         try:
             self.lock.store(True)
         except OSError:
-            self.last_reason = "急停已在本进程锁定，持久化失败"
+            self.last_reason += "，急停锁持久化失败"
         zero_count = soft_count = 0
         if self.settings["commissioned"]:
-            zero_count = self._send(velocity_packets(ZERO) * 3, stop_on_failure=False)
+            if zero:
+                zero_count = self._send(velocity_packets(ZERO) * 3, stop_on_failure=False)
             soft_count = self._send((SOFT_STOP, SOFT_STOP), stop_on_failure=False)
         self.output.close()
         self.last_stop = {
@@ -145,6 +349,14 @@ class Authority:
             "confirmed": None,
             "persisted": self.lock.valid,
         }
+
+    def emergency_stop(self, actor):
+        """Latch locally first. Transport delivery cannot attest physical stop."""
+        actor.allow("ops", "operator")
+        self.lease = None
+        self._reset_velocity()
+        self.next_beat = 0
+        self._latch_stop("急停锁定")
         self._log(actor, "estop", self.last_reason, **self.last_stop)
         return self.status(actor)
 
@@ -156,13 +368,17 @@ class Authority:
         if action == "status":
             return self.status(actor)
         if action == "presets":
-            return [asdict(p) for p in PRESETS]
+            return [
+                asdict(p)
+                for p in PRESETS
+                if self.feedback is None or p.name in LIVE_PRESETS or p.name in GESTURES
+            ]
         if action == "audit":
             actor.allow("ops", "operator")
             return self.audit.recent()
         if action == "disconnect":
             if self.lease and self.lease.owner.session == actor.session:
-                self._revoke("会话已注销")
+                self._release("会话已注销")
             return self.status(actor)
         if action == "stop":
             actor.allow("ops", "operator")
@@ -185,7 +401,7 @@ class Authority:
                 self.lock.store(False)
             except OSError as exc:
                 raise Problem("persist", "未能持久化解锁状态", 503) from exc
-            self.last_reason = "已解锁，控制仍禁用"
+            self.last_reason = "已解锁，等待申请控制权"
             self._log(actor, action, self.last_reason)
             return self.status(actor)
         require(
@@ -197,33 +413,89 @@ class Authority:
         now = self.clock()
         if action == "acquire":
             require(self.lease is None, "held", "已有操作端持有控制权", 409)
+            require(
+                self.feedback is None or self.feedback.fresh(now),
+                "feedback",
+                "等待新鲜的机器人状态和主遥测",
+                409,
+            )
+            require(
+                self.feedback is None or self.feedback.stationary, "moving", "请先在现场停止机器人", 409
+            )
+            require(self._acquire_ready(now), "feedback", "等待机器人进入可接管姿态", 409)
             require(cmd.get("confirm") is True, "confirm", "需要明确申请控制权")
             self.lease = Lease(actor, now + self.lease_ns)
+            if self.feedback is not None:
+                self.lease.feedback_epoch = self.feedback.epoch
             self.last_reason = "待命"
             self._log(actor, action, self.last_reason)
             require(self.lease is not None, "audit", "审计不可用", 503)
             return dict(self.status(actor), generation=self.lease.generation)
         lease = self.lease
-        require(lease is not None, "lease", "请重新申请控制权", 409)
+        require(lease is not None and not lease.releasing, "lease", "请重新申请控制权", 409)
         lease.check(actor, cmd, now, self.velocity_ns if action == "velocity" else 2 * NS)
         if action == "release":
-            self._revoke("已释放")
+            self._release("已释放")
         elif action == "renew":
             lease.expires = now + self.lease_ns
-        elif action == "arm":
-            require(not lease.armed and cmd.get("confirm") is True, "arm", "请确认启动零速保持", 409)
+        elif action == "heartbeat":
+            require(cmd.get("confirm") is True, "confirm", "请确认开启心跳", 409)
+            if not self.next_beat:
+                self._deliver((HEARTBEAT,))
+                self.next_beat = now + self.period
+                self.last_reason = "心跳已开启"
+                self._log(actor, action, self.last_reason)
+        elif action in INITIALIZATION_PRESETS:
+            self._begin_transition(actor, action, cmd, now)
+        elif action in ("arm", "enable_drive"):
+            enable_drive = action == "enable_drive"
+            require(
+                (enable_drive or not lease.armed) and cmd.get("confirm") is True,
+                "arm",
+                "请确认启动控制",
+                409,
+            )
+            require(
+                (self.feedback is None or self.next_beat)
+                and lease.transition is None
+                and self.velocity == ZERO
+                and self._feedback_ready(now)
+                and self._acquire_ready(now),
+                "feedback",
+                "等待机器人进入静止站立力控",
+                409,
+            )
             self._reset_velocity()
             lease.armed = True
             self.next_beat = now + self.period
-            self._deliver((HEARTBEAT,) + velocity_packets(ZERO))
-            self.last_reason = "已启动零速保持"
+            packets = (HEARTBEAT,) + velocity_packets(ZERO)
+            if enable_drive:
+                packets += tuple(
+                    packet for name in DRIVE_PRESETS for packet in preset_packets(BY_NAME[name])
+                )
+                packets += velocity_packets(ZERO)
+            self._deliver(packets)
+            if enable_drive:
+                lease.autonomous = True
+                lease.drive_requested_at = now
+                self.last_reason = "已请求低速移动，等待步态反馈"
+            else:
+                self.last_reason = "已启动零速保持"
             self._log(actor, action, self.last_reason)
         elif action in ("velocity", "preset"):
-            require(lease.armed, "disarmed", "尚未启动零速保持", 409)
+            require(lease.transition is None, "busy", "等待当前动作结束", 409)
             if action == "velocity":
+                require(lease.armed, "disarmed", "尚未启动零速保持", 409)
                 target = clamp(cmd.get("velocity"), self.settings["limits"], self.settings["invert"])
+                require(
+                    target == ZERO or self._velocity_ready(now),
+                    "motion_mode",
+                    "请选择平地低速和自主模式，核对设备状态",
+                    409,
+                )
                 self.velocity_deadline = cmd["issued_ns"] + self.velocity_ns
                 self.velocity = target
+                self.next_velocity = now + VELOCITY_PERIOD
                 self._deliver(velocity_packets(target))
                 self._log(actor, action, "已发送", velocity=target)
             else:
@@ -232,9 +504,29 @@ class Authority:
                 require(
                     preset is not None and cmd.get("confirm") is True, "preset", "仅允许确认后的预置指令"
                 )
+                if self.feedback is not None and name in GESTURES:
+                    self._begin_transition(actor, name, cmd, now)
+                    return self.status(actor)
+                require(lease.armed, "disarmed", "尚未启动零速保持", 409)
+                if self.feedback is not None:
+                    require(name in LIVE_PRESETS, "preset", "当前实机未开放此预置指令", 403)
+                    require(
+                        self.feedback.stationary and self.velocity == ZERO, "moving", "请先停止移动", 409
+                    )
+                    require(
+                        name != "自主模式" or self.feedback.low_speed,
+                        "motion_mode",
+                        "请先确认平地低速步态",
+                        409,
+                    )
                 self._reset_velocity()
                 packets = preset_packets(preset)
                 self._deliver(velocity_packets(ZERO) + packets)
+                if name == "自主模式":
+                    lease.autonomous = True
+                elif name in ("手动模式", "原地模式"):
+                    lease.autonomous = False
+                    lease.drive_requested_at = 0
                 self._log(
                     actor,
                     action,
@@ -249,4 +541,13 @@ class Authority:
 
     def close(self):
         self._revoke("服务退出")
+        if self.feedback is not None and self.lock.valid and not self.lock.locked:
+            try:
+                self.lock.store(True)
+            except OSError:
+                logger.exception("服务退出时无法写入运动锁")
         self.audit.close()
+
+    def stop_watchdog(self):
+        if self.lease:
+            self._revoke("控制监护循环停止")

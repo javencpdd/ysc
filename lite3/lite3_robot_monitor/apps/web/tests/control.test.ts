@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h, nextTick, provide, ref, type Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { request } from '@/shared/api/http'
 import { link } from '@/features/telemetry/snapshot'
-import { useControlSession } from '@/features/control/ControlSession'
+import { controlSessionKey, useControlSession } from '@/features/control/ControlSession'
+import { user } from '@/app/session'
+import OperatorLease from '@/features/control/OperatorLease.vue'
 
 vi.mock('@/shared/api/http', () => ({ request: vi.fn() }))
 const http = vi.mocked(request)
@@ -13,19 +15,50 @@ let c: ReturnType<typeof useControlSession>
 let teardown: (() => void) | undefined
 let now = 0
 function status(owned = false, armed = false) {
-  return { clock_ns: ++now * 1e9, commissioned: true, locked: false, owned, armed }
+  return {
+    clock_ns: ++now * 1e9,
+    commissioned: true,
+    interlock_valid: true,
+    locked: false,
+    owned,
+    held: owned,
+    armed,
+    acquire_ready: true,
+    feedback_ready: true,
+    initialize_ready: false,
+    home_ready: false,
+    stand_ready: false,
+    sit_ready: false,
+    initializing: null,
+    performing: null,
+    gestures_ready: [],
+    limits: [0.2, 0.1, 0.3],
+    heartbeat_active: owned,
+    heartbeat_sent: owned ? 1 : 0,
+    velocity_ready: armed,
+  }
 }
-async function attach() {
+async function attach(page?: Ref<boolean>) {
   const wrapper = mount(
     defineComponent({
       setup() {
-        c = useControlSession()
+        c = useControlSession(page)
         return () => h('section')
       },
     }),
   )
   teardown = () => wrapper.unmount()
   await flushPromises()
+}
+function mountPanel() {
+  return mount(
+    defineComponent({
+      setup() {
+        provide(controlSessionKey, useControlSession())
+        return () => h(OperatorLease)
+      },
+    }),
+  )
 }
 beforeEach(() => {
   vi.useFakeTimers()
@@ -45,6 +78,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   link.value = 'waiting'
+  user.value = null
 })
 describe('tab ownership (in-memory requests only)', () => {
   it('keeps observers passive on navigation, blur and background', async () => {
@@ -85,21 +119,208 @@ describe('tab ownership (in-memory requests only)', () => {
     expect(before.map(([, , body]) => (body as { seq: number }).seq)).toEqual([2, 3, 4])
     link.value = 'down'
     await nextTick()
-    expect(calls('release')).toHaveLength(1)
-    expect(c.owned.value).toBe(false)
+    expect(calls('release')).toHaveLength(0)
+    expect(c.owned.value).toBe(true)
+    expect(calls('velocity').at(-1)?.[2]).toMatchObject({ velocity: [0, 0, 0] })
     link.value = 'up'
     await nextTick()
     await vi.advanceTimersByTimeAsync(4400)
-    expect(calls('velocity')).toHaveLength(3)
-    expect(calls('renew')).toHaveLength(0)
-    expect(c.armed.value).toBe(false)
-    await c.act('acquire', { confirm: true })
-    await c.act('arm', { confirm: true })
-    await vi.advanceTimersByTimeAsync(4400)
-    expect(calls('velocity')).toHaveLength(3)
+    expect(calls('velocity')).toHaveLength(4)
     expect(calls('renew').length).toBeGreaterThan(1)
   })
-  it('clears the held command on blur and releases the lease on page hide', async () => {
+  it('keeps renewing off the motion route and requires a new hold after returning', async () => {
+    const page = ref(true)
+    await attach(page)
+    await c.act('acquire', { confirm: true })
+    await c.act('arm', { confirm: true })
+    c.hold(() => [0.1, 0, 0])
+    await flushPromises()
+    page.value = false
+    await nextTick()
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(6100)
+    expect(c.owned.value).toBe(true)
+    expect(calls('release')).toHaveLength(0)
+    expect(calls('renew').length).toBeGreaterThan(4)
+    expect(calls('velocity').map(([, , body]) => (body as { velocity: number[] }).velocity)).toEqual([
+      [0.1, 0, 0],
+      [0, 0, 0],
+    ])
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    page.value = true
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(calls('velocity')).toHaveLength(2)
+    expect(calls('acquire')).toHaveLength(1)
+  })
+  it('waits for the server to permit velocity after arming', async () => {
+    await attach()
+    await c.act('acquire', { confirm: true })
+    http.mockResolvedValueOnce({ ...status(true, true), velocity_ready: false })
+    await c.act('arm', { confirm: true })
+    c.hold(() => [0.1, 0, 0])
+    await vi.advanceTimersByTimeAsync(350)
+    expect(c.armed.value).toBe(true)
+    expect(calls('velocity')).toHaveLength(0)
+  })
+  it('sends the confirmed command after an in-flight renewal settles', async () => {
+    await attach()
+    await c.act('acquire', { confirm: true })
+    let finishRenewal!: (value: unknown) => void
+    http.mockReturnValueOnce(new Promise((resolve) => (finishRenewal = resolve)))
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(calls('renew')).toHaveLength(1)
+    const homing = c.act('home', { confirm: true })
+    expect(calls('home')).toHaveLength(0)
+    finishRenewal(status(true))
+    await homing
+    expect(calls('home')[0][2]).toMatchObject({ generation: 'A', seq: 2, confirm: true })
+    expect(calls('release')).toHaveLength(0)
+  })
+  it('lets an operator take control before manually confirming homing', async () => {
+    user.value = {
+      name: 'operator',
+      role: 'operator',
+      robot_id: 'test',
+      build: 'dev',
+      video: false,
+      expires_in: 60,
+    }
+    http.mockImplementation(async (path) => {
+      if (path === '/control/presets') return []
+      const device = { ...status(path !== '/control/status'), feedback_ready: false }
+      if (path === '/control/acquire') return { ...device, home_ready: true, generation: 'A' }
+      if (path === '/control/home') return { ...device, initializing: 'home' }
+      if (path === '/control/renew') return { ...device, home_ready: true }
+      return device
+    })
+    const wrapper = mountPanel()
+    teardown = () => wrapper.unmount()
+    const button = (name: string) => wrapper.findAll('button').find((item) => item.text() === name)
+    await flushPromises()
+    await button('申请控制权')?.trigger('click')
+    expect(calls('acquire')).toHaveLength(0)
+    await button('确认接管')?.trigger('click')
+    await flushPromises()
+    expect(calls('home')).toHaveLength(0)
+    expect(button('开启低速移动')?.attributes('disabled')).toBeDefined()
+    expect(button('关节回零')).toBeDefined()
+    await button('关节回零')?.trigger('click')
+    await button('取消')?.trigger('click')
+    expect(calls('home')).toHaveLength(0)
+    await button('关节回零')?.trigger('click')
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(calls('renew').length).toBeGreaterThan(4)
+    expect(calls('release')).toHaveLength(0)
+    expect(calls('home')).toHaveLength(0)
+    expect(button('急停锁定')?.attributes('disabled')).toBeUndefined()
+    await button('确认回零')?.trigger('click')
+    await flushPromises()
+    expect(calls('home')).toHaveLength(1)
+    expect(calls('home')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
+    expect(button('站立')).toBeUndefined()
+    expect(button('开启低速移动')?.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('动作执行中')
+  })
+  it('cancels a pending homing confirmation if the telemetry link drops', async () => {
+    user.value = {
+      name: 'operator',
+      role: 'operator',
+      robot_id: 'test',
+      build: 'dev',
+      video: false,
+      expires_in: 60,
+    }
+    http.mockResolvedValueOnce({ ...status(), feedback_ready: false })
+    const wrapper = mountPanel()
+    teardown = () => wrapper.unmount()
+    await flushPromises()
+    const button = (name: string) => wrapper.findAll('button').find((item) => item.text() === name)
+    await button('申请控制权')?.trigger('click')
+    http.mockResolvedValueOnce({ ...status(true), home_ready: true, generation: 'A' })
+    await button('确认接管')?.trigger('click')
+    await flushPromises()
+    await button('关节回零')?.trigger('click')
+    expect(button('确认回零')).toBeDefined()
+    link.value = 'down'
+    await nextTick()
+    expect(button('确认回零')).toBeUndefined()
+    expect(calls('release')).toHaveLength(0)
+    expect(calls('home')).toHaveLength(0)
+  })
+  it('lets the operator start heartbeat before confirming initial stand', async () => {
+    user.value = {
+      name: 'operator',
+      role: 'operator',
+      robot_id: 'test',
+      build: 'dev',
+      video: false,
+      expires_in: 60,
+    }
+    http.mockImplementation(async (path) => {
+      if (path === '/control/presets') return []
+      const device = { ...status(path !== '/control/status'), feedback_ready: false }
+      if (path === '/control/acquire')
+        return { ...device, heartbeat_active: false, heartbeat_sent: 0, generation: 'A' }
+      if (path === '/control/heartbeat') return { ...device, initialize_ready: true }
+      if (path === '/control/initialize') return { ...device, initializing: 'initialize' }
+      return device
+    })
+    const wrapper = mountPanel()
+    teardown = () => wrapper.unmount()
+    const button = (name: string) => wrapper.findAll('button').find((item) => item.text() === name)
+    await flushPromises()
+    await button('申请控制权')?.trigger('click')
+    await button('确认接管')?.trigger('click')
+    await flushPromises()
+    expect(button('初始化并站立')).toBeUndefined()
+    expect(wrapper.text()).toContain('待命 · 0 包')
+    await button('开启心跳')?.trigger('click')
+    await flushPromises()
+    expect(calls('heartbeat')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
+    expect(wrapper.text()).toContain('自动发送中 · 1 包')
+    expect(button('关节回零')).toBeUndefined()
+    await button('初始化并站立')?.trigger('click')
+    expect(calls('initialize')).toHaveLength(0)
+    await button('确认初始化并站立')?.trigger('click')
+    await flushPromises()
+    expect(calls('initialize')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
+    expect(button('开启低速移动')?.attributes('disabled')).toBeDefined()
+  })
+  it('keeps the speed and movement controls visible and enables them with one command', async () => {
+    user.value = {
+      name: 'operator',
+      role: 'operator',
+      robot_id: 'test',
+      build: 'dev',
+      video: false,
+      expires_in: 60,
+    }
+    http.mockImplementation(async (path) => {
+      if (path === '/control/presets') return []
+      if (path === '/control/acquire') return { ...status(true), generation: 'A' }
+      return status(path !== '/control/status', path === '/control/enable_drive')
+    })
+    const wrapper = mountPanel()
+    teardown = () => wrapper.unmount()
+    const button = (prefix: string) =>
+      wrapper.findAll('button').find((item) => item.text().startsWith(prefix))
+    await flushPromises()
+    expect(wrapper.text()).toContain('移动与速度')
+    expect(wrapper.findAll('input[type="number"]')).toHaveLength(3)
+    expect(button('按住发送')?.attributes('disabled')).toBeDefined()
+    await button('申请控制权')?.trigger('click')
+    await button('确认接管')?.trigger('click')
+    await flushPromises()
+    expect(button('开启低速移动')?.attributes('disabled')).toBeUndefined()
+    await button('开启低速移动')?.trigger('click')
+    await flushPromises()
+    expect(calls('enable_drive')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
+    expect(button('按住发送')?.attributes('disabled')).toBeUndefined()
+    expect(calls('velocity')).toHaveLength(0)
+  })
+  it('retains the lease on blur and releases it when the browser document closes', async () => {
     await attach()
     await c.act('acquire')
     await c.act('arm')

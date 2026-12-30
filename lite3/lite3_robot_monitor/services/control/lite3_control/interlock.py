@@ -48,3 +48,9 @@ class Interlock:
         finally:
             Path(tmp.name).unlink(missing_ok=True)
         self.locked, self.valid = locked, True
+
+    def lock_on_restart(self):
+        """Persist a closed latch while the current process supervises initialization."""
+        locked = self.locked
+        self.store(True)
+        self.locked = locked

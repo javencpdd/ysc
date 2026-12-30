@@ -17,7 +17,7 @@ from .clients import Services
 from .clock import Clock
 from .routes import clock, control, health, publishers, session, sources, state, video
 from .ws.snapshot_writer import Hub
-from .redirect import http_redirect
+from .redirect import BOOKMARK_PATHS, http_redirect
 
 
 def error(exc):
@@ -39,7 +39,7 @@ def create_app(rt=None, accounts=None, services=None, web=None, redirect=False):
         job = asyncio.create_task(app.state.hub.run())
         server = None
         try:
-            if redirect and cfg["tls"] and cfg["redirect_port"]:
+            if redirect and cfg["redirect_port"] not in (0, cfg["port"]):
                 server = await http_redirect(cfg)
             yield
         finally:
@@ -130,6 +130,6 @@ def create_app(rt=None, accounts=None, services=None, web=None, redirect=False):
 
     if (web / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
-    for path in ("/", "/monitor", "/video", "/console", "/diagnostics", "/login"):
+    for path in ("/", *BOOKMARK_PATHS, "/login"):
         app.add_api_route(path, index, methods=["GET"], include_in_schema=False)
     return app

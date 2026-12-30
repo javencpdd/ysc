@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class Service:
     def __init__(self, runtime, authority):
+        self.runtime = runtime
         self.authority = authority
         self.health = Health(runtime, "control")
         self.server = Server(runtime, "control", "command", self.command, ["gateway"])
@@ -51,21 +52,28 @@ class Service:
                 "locked": service.lock.locked,
                 "commissioned": service.settings["commissioned"],
                 "held": service.lease is not None,
+                "posture_source": service.feedback.posture_source if service.feedback is not None else None,
             },
         )
 
     async def watchdog(self):
-        while True:
-            try:
-                self.authority.tick()
-            except Problem as exc:
-                logger.error("控制通道异常 %s", exc.code)
-            await asyncio.sleep(0.015 if self.authority.lease else 0.05)
+        try:
+            while True:
+                try:
+                    self.authority.tick()
+                except Problem as exc:
+                    logger.error("控制通道异常 %s", exc.code)
+                await asyncio.sleep(0.01 if self.authority.lease else 0.05)
+        finally:
+            self.authority.stop_watchdog()
 
     async def close(self):
         self.authority.close()
 
     async def run(self, stopping=None):
-        await serve(
-            [self.server], [self.watchdog, lambda: self.health.report(self.status)], self.close, stopping
-        )
+        jobs = [self.watchdog, lambda: self.health.report(self.status)]
+        feedback = self.authority.feedback
+        if feedback is not None:
+            jobs.append(lambda: feedback.poll(self.runtime, self.authority.clock))
+            jobs.append(lambda: feedback.poll_posture(self.runtime))
+        await serve([self.server], jobs, self.close, stopping)

@@ -25,7 +25,7 @@ def digest(password, salt):
 
 
 def account(password, role, video=True):
-    if role not in ROLES or not 12 <= len(password) <= 128 or type(video) is not bool:
+    if role not in ROLES or not isinstance(password, str) or not password or type(video) is not bool:
         raise ValueError("账号配置无效")
     salt = secrets.token_hex(16)
     return dict(role=role, video=video, salt=salt, digest=digest(password, salt))

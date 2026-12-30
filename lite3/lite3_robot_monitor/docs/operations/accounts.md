@@ -1,6 +1,6 @@
 # 监控台账号管理
 
-最近更新于 2026-12-30
+最近更新于 2026-12-31
 
 [操作台](usage.md) · [部署手册](deployment.md)
 
@@ -9,59 +9,48 @@
 | 角色 | 主要权限 |
 |---|---|
 | `viewer` | 查看监控数据 |
-| `operator` | 操作员界面。当前实机运动未投运 |
+| `operator` | 查看操作员界面。现场授权后可申请控制权 |
 | `ops` | 切换数据源、启停状态发布器、校时和诊断 |
 | `admin` | 拥有网关的全部角色权限 |
+
+`operator` 与 `admin` 均可申请独占控制权。接管后可以手动确认回零与站立，再在机器人进入静止站立力控后启动低速控制。103 支持跨开机保存实机授权。现场条件与各状态的处理见[实机控制手册](motion.md)。
 
 `--video on` 允许该账号使用视频监控，设备还需启用视频能力。新增账号默认允许观看，可通过 `--video off` 关闭。
 
 ## 准备命令
 
-以下示例使用现场设备 `lite3-01`。其他 Lite3 换成部署时登记的设备 ID 与 SSH 别名。
-
-含账号工具的发布包可在 103 上直接使用 `/opt/lite3-monitor/current/admin/deploy/host/manage_accounts.py`。已部署的 `v2.0.0-20261230.2` 可单独使用同一工具。先在受信工作站的仓库目录上传脚本并登录。
+先 SSH 登录 103，进入本站的运维目录。`monitorctl` 根据已部署的设备 ID 访问当前版本的账号工具，按需提示输入 103 的 sudo 密码。其他 Lite3 使用各自的 SSH 别名和[运维目录](deployment.md#103-运维入口)。
 
 ```bash
-scp -o StrictHostKeyChecking=yes deploy/host/manage_accounts.py ysc-f20-103:manage_accounts.py
 ssh -o StrictHostKeyChecking=yes ysc-f20-103
+cd /home/djw/monitor
 ```
-
-在 103 上将受信仓库的脚本安装到管理员目录。以后直接使用这个路径。
-
-```bash
-sudo install -D -o root -g root -m 0644 "$HOME/manage_accounts.py" \
-  /usr/local/lib/lite3-monitor/manage_accounts.py
-ROBOT=lite3-01
-ACCOUNT_TOOL=/usr/local/lib/lite3-monitor/manage_accounts.py
-```
-
-使用发布包内的脚本时，将 `ACCOUNT_TOOL` 设为上文的版本内路径。
 
 ## 查询、新增、修改和删除
 
 **查询当前账号。** 输出账号名、角色和视频权限。设备只保存用于口令验证的哈希。首次发放的密码可查看部署工作站上的 `out/access/<设备 ID>/登录信息.txt`。忘记当前口令时，用下面的修改命令重置。
 
 ```bash
-sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" list
+./monitorctl accounts list
 ```
 
-**新增账号。** 示例创建 `lab-viewer` 并关闭其视频权限。输入两次新口令，终端不会回显。账号名支持 1 至 40 个字母、数字、点、连字符或下划线。口令须为 12 至 128 个字符。
+**新增账号。** 示例创建 `lab-viewer` 并关闭其视频权限。输入两次非空口令，终端不会回显。账号名支持 1 至 40 个字母、数字、点、连字符或下划线。
 
 ```bash
-sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" add lab-viewer --role viewer --video off
+./monitorctl accounts add lab-viewer --role viewer --video off
 ```
 
 **修改账号。** 可单独修改一个字段，也可组合。例中改名并开启视频，口令保持原值。带 `--password` 时，按提示输入并确认新口令。
 
 ```bash
-sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" update lab-viewer --rename lab-ops --role ops --video on
-sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" update lab-ops --password
+./monitorctl accounts update lab-viewer --rename lab-ops --role ops --video on
+./monitorctl accounts update lab-ops --password
 ```
 
 **删除账号。** 先用 `list` 核对名称。工具会拒绝删除最后一个 `ops` 或 `admin`，也会拒绝把最后一个运维账号改成普通角色。
 
 ```bash
-sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" delete lab-ops
+./monitorctl accounts delete lab-ops
 ```
 
 ## 应用与核对
@@ -69,9 +58,9 @@ sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" delete lab-ops
 增删改会立即更新配置文件。等本轮变更全部保存后，在维护时段重启网关，让它加载新配置。重启会使当前网页会话失效，观看者需要重新登录并开启视频。只查询账号无需重启。
 
 ```bash
-sudo /usr/bin/python3 -IB "$ACCOUNT_TOOL" "$ROBOT" list
-sudo systemctl restart "lite3-gateway@$ROBOT.service"
-systemctl is-active "lite3-gateway@$ROBOT.service"
+./monitorctl accounts list
+./monitorctl restart gateway
+./monitorctl status
 ```
 
 在浏览器重新登录，核对账号角色和视频权限。删除或重置密码后，旧密码仅在账号配置重载之前仍可能有效。首次部署的 `登录信息.txt` 只记录首次发放的口令。新增与重置的口令请通过团队已有的私密渠道保存和交付。
@@ -82,9 +71,10 @@ systemctl is-active "lite3-gateway@$ROBOT.service"
 
 ```bash
 BACKUP='替换为工具输出的备份完整路径'
+ROBOT=$(cat /opt/lite3-monitor/robot-id)
 ACCOUNT_DIR="/etc/lite3-monitor/$ROBOT"
 sudo flock -n /run/lock/lite3-monitor.deploy bash -eu -c '
     install -o root -g lite3-gateway -m 0640 "$1" "$2/.accounts.restore"
     mv -T "$2/.accounts.restore" "$2/accounts.json"
-' bash "$BACKUP" "$ACCOUNT_DIR" && sudo systemctl restart "lite3-gateway@$ROBOT.service"
+' bash "$BACKUP" "$ACCOUNT_DIR" && ./monitorctl restart gateway
 ```

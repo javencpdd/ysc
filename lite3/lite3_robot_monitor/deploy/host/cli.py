@@ -9,6 +9,7 @@ import subprocess
 
 from .operations import Host
 from .manifest import expect, verify
+from .motion import set_mode
 from .provision import provision
 from .release import Layout, install
 from .transition import Transition
@@ -20,10 +21,12 @@ def main():
     install_cmd = actions.add_parser("install")
     activate = actions.add_parser("activate")
     check = actions.add_parser("verify")
+    motion = actions.add_parser("motion")
     for command in (
         install_cmd,
         activate,
         check,
+        motion,
         actions.add_parser("rollback"),
         actions.add_parser("recover"),
     ):
@@ -32,6 +35,8 @@ def main():
     install_cmd.add_argument("sha256")
     install_cmd.add_argument("--site", type=Path)
     activate.add_argument("build")
+    motion.add_argument("mode", choices=("enable", "disable", "status"))
+    motion.add_argument("--confirm", action="store_true", help="现场管理员确认实机授权")
     for command in (activate, check):
         command.add_argument("--source", choices=("ros1", "ros2", "sniff"))
     check.add_argument("--idle", action="store_true", help="要求冷启动双发布关闭且无观众")
@@ -61,6 +66,10 @@ def main():
             result = transition.rollback()
         elif args.action == "recover":
             result = transition.recover()
+        elif args.action == "motion":
+            if args.mode == "enable":
+                expect(not transition.pending.exists(), "请先完成版本切换恢复")
+            result = set_mode(host, args.mode, confirmed=args.confirm)
         else:
             active = fs.active()
             expect(active is not None, "没有活动的 V2")

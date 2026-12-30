@@ -36,8 +36,8 @@ def read_password():
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         password = getpass.getpass("新口令：")
-        if not 12 <= len(password) <= 128:
-            raise ValueError("口令须为 12 至 128 个字符")
+        if not password:
+            raise ValueError("口令不能为空")
         if password != getpass.getpass("再次输入："):
             raise ValueError("两次输入的口令不同")
     return password

@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import type { Preset } from '@/shared/api/types'
 defineProps<{ presets: Preset[]; disabled: boolean }>()
-const emit = defineEmits<{ choose: [name: string] }>()
-function choose(item: Preset) {
-  if (window.confirm('确认向当前机器人发送“' + item.name + '”？请先确认现场安全。 ' + item.note))
-    emit('choose', item.name)
-}
+defineEmits<{ choose: [item: Preset] }>()
 </script>
 <template>
   <details>
-    <summary>预置动作 · {{ presets.length }} 项</summary>
+    <summary>运动模式与原厂动作</summary>
     <div class="flex wrap">
       <button
         v-for="option in presets"
@@ -18,7 +14,7 @@ function choose(item: Preset) {
         :class="{ safety: option.danger }"
         :title="option.note"
         :disabled="disabled"
-        @click="choose(option)"
+        @click="$emit('choose', option)"
       >
         {{ option.name }}
       </button>

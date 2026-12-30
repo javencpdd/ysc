@@ -9,7 +9,7 @@ router = APIRouter(prefix="/auth", tags=["session"])
 class Credentials(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(min_length=1, max_length=40)
-    password: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1)
 
 
 def info(request, user):

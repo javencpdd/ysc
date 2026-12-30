@@ -54,6 +54,85 @@ async function check(p, name) {
   assert(box.page <= box.window + 1, name + ' overflow ' + JSON.stringify(box))
   await p.screenshot({ path: folder + '/' + name + '.png', fullPage: true })
 }
+async function checkDrive(page, readControl) {
+  const move = page.getByRole('group', { name: '平移摇杆' })
+  const turn = page.getByRole('group', { name: '水平转向摇杆' })
+  const target = page.getByRole('group', { name: '目标速度' })
+  const send = page.getByRole('button', { name: /按住发送/ })
+  const inputs = page.getByRole('spinbutton')
+  const [forward, , yaw] = (await readControl()).limits
+  const expectSpeed = async (velocity) => {
+    await page.waitForFunction((values) => {
+      const labels = document.querySelectorAll('[aria-label="目标速度"] b')
+      return values.every((value, i) => Number(labels[i]?.textContent) === value)
+    }, velocity)
+    for (let i = 0; i < 25; i++) {
+      const current = (await readControl()).velocity
+      if (current.every((value, i) => value === velocity[i])) return
+      await sleep(30)
+    }
+    assert.deepEqual((await readControl()).velocity, velocity)
+  }
+  assert.equal(await target.locator('b').count(), 3)
+  assert.deepEqual(await inputs.evaluateAll((items) => items.map((item) => item.value)), ['0', '0', '0'])
+  const rail = await turn.boundingBox()
+  const centerY = rail.y + rail.height / 2
+  await page.mouse.move(rail.x + rail.width / 2, centerY)
+  await page.mouse.down()
+  await page.mouse.move(rail.x + 2, centerY)
+  await expectSpeed([0, 0, -yaw])
+  assert(await send.isDisabled())
+  await page.mouse.move(rail.x + rail.width + 10, centerY)
+  await expectSpeed([0, 0, yaw])
+  await check(page, 'drive-turn')
+  await page.mouse.up()
+  await expectSpeed([0, 0, 0])
+  await inputs.nth(0).fill('2')
+  assert(await send.isDisabled())
+  await inputs.nth(0).fill('0.08')
+  await inputs.nth(2).fill('-0.12')
+  const button = await send.boundingBox()
+  await page.mouse.move(button.x + 20, button.y + 15)
+  await page.mouse.down()
+  await expectSpeed([0.08, 0, -0.12])
+  await page.mouse.up()
+  await expectSpeed([0, 0, 0])
+
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const circle = await move.boundingBox()
+  const ahead = { id: 1, x: circle.x + circle.width / 2, y: circle.y + 2 }
+  const right = { id: 2, x: rail.x + rail.width - 3, y: centerY }
+  for (const first of [ahead, right]) {
+    await touch('touchStart', first)
+    await touch('touchStart', ahead, right)
+    await expectSpeed([forward, 0, yaw])
+    await touch('touchEnd', first)
+    await expectSpeed(first === ahead ? [0, 0, yaw] : [forward, 0, 0])
+    await touch('touchEnd')
+    await expectSpeed([0, 0, 0])
+  }
+  await touch('touchStart', right)
+  await expectSpeed([0, 0, yaw])
+  await touch('touchCancel')
+  await expectSpeed([0, 0, 0])
+  await touch('touchStart', ahead, right)
+  await expectSpeed([forward, 0, yaw])
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expectSpeed([0, 0, 0])
+  await touch('touchEnd', ahead)
+  await touch('touchEnd')
+  await sleep(300)
+  await expectSpeed([0, 0, 0])
+  await cdp.detach()
+  for (const width of [390, 340]) {
+    await page.setViewportSize({ width, height: 850 })
+    await check(page, 'drive-' + width)
+  }
+  await page.setViewportSize({ width: 1440, height: 960 })
+  console.log('PASS steering limits, combined sticks, independent release, touch cancel and manual targets')
+}
 try {
   const info = await (await fetch(base + '/api/v2/live')).json()
   assert.equal(info.build, 'dev', 'Only use the loopback simulator')
@@ -143,6 +222,7 @@ try {
       ['操作台', 'console'],
       ['诊断', 'diagnostics'],
       ['视频监控', 'video'],
+      ['运动控制', 'control'],
     ]) {
       await page.getByRole('navigation').getByText(label).click()
       await page.getByRole('heading', { level: 1 }).waitFor()
@@ -156,27 +236,78 @@ try {
   assert(await viewer.locator('[data-mode=sniff]').isDisabled())
   assert(await viewer.getByRole('switch').first().isDisabled())
   assert.equal(await viewer.getByRole('navigation').getByText('诊断').count(), 0)
+  await viewer.getByRole('navigation').getByText('运动控制').click()
+  await viewer.getByText('当前账号没有运动控制权限。').waitFor()
+  assert.equal(await viewer.getByRole('button', { name: '申请控制权' }).count(), 0)
   const controller = await connect('operator')
-  controller.on('dialog', (dialog) => dialog.accept())
-  await controller.getByRole('navigation').getByText('操作台').click()
+  controller.on('dialog', (dialog) => {
+    errors.push('blocking control confirmation: ' + dialog.message())
+    void dialog.dismiss()
+  })
+  const writesOnControl = []
+  controller.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/api/v2/control/')) writesOnControl.push(r.url())
+  })
+  await controller.getByRole('navigation').getByText('运动控制').click()
+  await controller.getByRole('heading', { name: '运动控制', exact: true }).waitFor()
+  await controller.getByRole('button', { name: '申请控制权' }).waitFor()
+  const drive = controller.getByRole('button', { name: '按住发送', exact: false })
+  await drive.waitFor()
+  assert(await drive.isDisabled())
+  assert.deepEqual(writesOnControl, [])
   await controller.getByRole('button', { name: '申请控制权' }).click()
-  await controller.getByRole('button', { name: '启动零速保持' }).click()
-  await controller.getByText('按住发送', { exact: false }).waitFor()
+  assert.deepEqual(writesOnControl, [])
+  await controller.getByRole('button', { name: '确认接管' }).click()
+  await controller.getByRole('button', { name: '开启心跳' }).click()
+  const enableDrive = controller.getByRole('button', { name: '开启低速移动' })
+  await enableDrive.waitFor()
+  const beforeConfirm = await controller.evaluate(() => window.telemetry.length)
+  await sleep(6400)
+  assert((await controller.evaluate(() => window.telemetry.length)) > beforeConfirm + 20)
+  assert(writesOnControl.filter((url) => url.endsWith('/renew')).length >= 4)
+  assert(writesOnControl.filter((url) => url.endsWith('/heartbeat')).length === 1)
+  assert(!writesOnControl.some((url) => url.endsWith('/enable_drive') || url.endsWith('/release')))
+  await enableDrive.click()
+  await controller.waitForFunction(() =>
+    [...document.querySelectorAll('button')].some((button) => button.textContent.includes('按住发送') && !button.disabled),
+  )
   const other = await controller.context().newPage()
-  await other.goto(base + '/console')
-  await other.waitForSelector('[data-mode=sniff]')
+  await other.goto(base + '/control')
+  await other.getByRole('heading', { name: '运动控制', exact: true }).waitFor()
+  await other.getByRole('button', { name: '申请控制权' }).waitFor()
   assert(await other.getByRole('button', { name: '申请控制权' }).isDisabled())
   await other.close()
   await viewer.close()
   await controller.bringToFront()
-  await controller.getByRole('navigation').getByText('视频监控').click()
-  await controller.getByText('视频已关闭', { exact: true }).waitFor()
-  await sleep(200)
-  const s = await controller.evaluate(() =>
+  const openVideo = () => controller.getByRole('navigation').getByText('视频监控').click()
+  const leavePrompt = controller.getByRole('dialog', { name: '切页后保留控制权？' })
+  const readControl = () => controller.evaluate(() =>
     fetch('/api/v2/control/status', {
       headers: { 'X-Lite3-Tab': 'test-status' },
     }).then((r) => r.json()),
   )
+  await checkDrive(controller, readControl)
+  await openVideo()
+  await leavePrompt.getByRole('button', { name: '留在本页' }).click()
+  assert.equal(new URL(controller.url()).pathname, '/control')
+  await openVideo()
+  await leavePrompt.getByRole('button', { name: '保留控制权', exact: true }).click()
+  await controller.getByText('视频已关闭', { exact: true }).waitFor()
+  await controller.getByText('控制权已保留', { exact: true }).waitFor()
+  const retained = await readControl()
+  await sleep(5700)
+  const sustained = await readControl()
+  assert(sustained.held && sustained.armed && sustained.heartbeat_sent > retained.heartbeat_sent)
+  assert.deepEqual(sustained.velocity, [0, 0, 0])
+  assert(!writesOnControl.some((url) => url.endsWith('/release')))
+  await controller.getByRole('navigation').getByText('运动控制').click()
+  await controller.getByText('本页持有', { exact: true }).waitFor()
+  assert.equal(writesOnControl.filter((url) => url.endsWith('/acquire')).length, 1)
+  await openVideo()
+  await leavePrompt.getByRole('button', { name: '释放控制权后离开' }).click()
+  await controller.getByText('视频已关闭', { exact: true }).waitFor()
+  await sleep(200)
+  const s = await readControl()
   assert.equal(s.held, false)
   assert.equal(s.armed, false)
   assert.deepEqual(s.velocity, [0, 0, 0])
@@ -224,7 +355,7 @@ try {
     'one overwritten queue, deep-link reload and cross-tab logout',
   )
   assert.deepEqual(errors, [])
-  console.log('PASS roles, 4 windows, controller release, no page errors')
+  console.log('PASS roles, 4 windows, motion route keep and release choices, background renewals, no page errors')
 } finally {
   await browser.close()
 }

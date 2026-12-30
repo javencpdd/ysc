@@ -3,7 +3,6 @@ import { canManage } from '@/app/session'
 import RobotStatus from '@/features/telemetry/RobotStatus.vue'
 import SourceSelector from '@/features/sources/SourceSelector.vue'
 import PublisherPanel from '@/features/publishers/PublisherPanel.vue'
-import OperatorLease from '@/features/control/OperatorLease.vue'
 import ClockPanel from '@/features/clock/ClockPanel.vue'
 </script>
 <template>
@@ -18,7 +17,6 @@ import ClockPanel from '@/features/clock/ClockPanel.vue'
     </div>
     <RobotStatus />
     <div class="grid2"><SourceSelector /><PublisherPanel /></div>
-    <OperatorLease />
     <ClockPanel />
   </div>
 </template>

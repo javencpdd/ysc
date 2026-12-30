@@ -62,6 +62,17 @@ def test_origin_session_and_ws(tmp_path):
         assert services.stop.call.call_args.args == ("disconnect",)
 
 
+@pytest.mark.parametrize("password", ["x", "口令" * 80])
+def test_login_password_lengths(tmp_path, password):
+    app, _ = create(tmp_path)
+    app.state.sessions.accounts["example"] = account(password, "admin")
+    with TestClient(app, base_url="http://localhost", headers=ORIGIN) as client:
+        endpoint = "/api/v2/auth/login"
+        assert client.post(endpoint, json={"name": "example", "password": ""}).status_code == 422
+        result = client.post(endpoint, json={"name": "example", "password": password})
+        assert result.status_code == 200 and result.json()["role"] == "admin"
+
+
 @pytest.mark.parametrize(
     "role,settings,motion", [("viewer", False, False), ("operator", False, True), ("ops", True, False)]
 )
@@ -79,7 +90,10 @@ def test_roles(tmp_path, role, settings, motion):
             c.put("/api/v2/publishers/ros1", json={"enabled": True, "revision": "1"}).status_code == 200
         ) == settings
         assert (c.get("/api/v2/diagnostics").status_code == 200) == settings
-        assert (c.post("/api/v2/control/acquire", json={"confirm": True}).status_code == 200) == motion
+        for action in ("acquire", "heartbeat", "initialize", "home", "stand", "sit", "enable_drive"):
+            assert (
+                c.post(f"/api/v2/control/{action}", json={"confirm": True}).status_code == 200
+            ) == motion
         assert (c.post("/api/v2/control/estop", json={}).status_code == 200) == (motion or settings)
         assert c.post("/api/v2/control/raw", json={}).status_code == 422
         assert c.post("/api/v2/control/velocity", json={"actor": {"role": "admin"}}).status_code == 422

@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Activity, Video, SlidersHorizontal, RadioTower, LogOut, LoaderCircle } from 'lucide-vue-next'
+import {
+  Activity,
+  Video,
+  Gamepad2,
+  SlidersHorizontal,
+  RadioTower,
+  LogOut,
+  LoaderCircle,
+} from 'lucide-vue-next'
 import { bootstrap, loading, user, canManage, logout, roleName } from './session'
 import { startFeed, link, connected, hz, active } from '@/features/telemetry/snapshot'
 import { pollPublishers } from '@/features/publishers/usePublishers'
+import { controlSessionKey, useControlSession } from '@/features/control/ControlSession'
 import { fmt, sourceName } from '@/shared/ui/format'
 import Mark from '@/shared/ui/Mark.vue'
 import ToastHost from '@/shared/ui/ToastHost.vue'
@@ -12,9 +21,17 @@ import Login from './Login.vue'
 
 const route = useRoute(),
   router = useRouter()
+const onControl = computed(() => route.path === '/control')
+const motion = useControlSession(
+  onControl,
+  computed(() => user.value !== null),
+)
+provide(controlSessionKey, motion)
+const retainedControl = computed(() => motion.owned.value && !onControl.value)
 const tabs = computed(() => [
   { to: '/monitor', name: '实时监控', icon: Activity },
   ...(user.value?.video ? [{ to: '/video', name: '视频监控', icon: Video }] : []),
+  { to: '/control', name: '运动控制', icon: Gamepad2 },
   { to: '/console', name: '操作台', icon: SlidersHorizontal },
   ...(canManage.value ? [{ to: '/diagnostics', name: '诊断', icon: RadioTower }] : []),
 ])
@@ -87,6 +104,11 @@ onUnmounted(() => close())
       </div>
     </section>
     <main class="shell content">
+      <div v-if="retainedControl" class="notice warn flex wrap retained-control">
+        <span role="status">控制权已保留</span>
+        <button class="btn" @click="motion.act('release')">释放控制权</button>
+        <button class="btn safety" @click="motion.act('estop')">急停锁定</button>
+      </div>
       <div v-if="link === 'down' || link === 'error'" class="notice error" role="alert">
         遥测连接已中断，正在尝试恢复。过期读数将自动清空。
       </div>
@@ -96,6 +118,10 @@ onUnmounted(() => close())
   <ToastHost />
 </template>
 <style scoped>
+.retained-control {
+  margin-bottom: 14px;
+  align-items: center;
+}
 .initial {
   display: flex;
   align-items: center;
@@ -130,6 +156,7 @@ nav a {
   padding: 0 17px;
   gap: 8px;
   font-weight: 500;
+  white-space: nowrap;
   position: relative;
 }
 nav a:hover {
@@ -194,7 +221,7 @@ nav .router-link-active:after {
   font: 11px var(--mono);
   color: var(--sub);
 }
-@media (max-width: 1000px) {
+@media (max-width: 1150px) {
   .navbar {
     gap: 15px;
   }
@@ -208,7 +235,7 @@ nav .router-link-active:after {
     display: none;
   }
 }
-@media (max-width: 750px) {
+@media (max-width: 870px) {
   .navbar {
     flex-wrap: wrap;
     padding-top: 10px;
@@ -245,10 +272,12 @@ nav .router-link-active:after {
     display: none;
   }
 }
-@media (max-width: 370px) {
+@media (max-width: 480px) {
   nav a svg {
     display: none;
   }
+}
+@media (max-width: 370px) {
   .navbar .brand b {
     display: none;
   }

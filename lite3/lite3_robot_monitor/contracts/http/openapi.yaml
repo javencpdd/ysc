@@ -386,7 +386,13 @@ paths:
           - estop
           - clear_estop
           - acquire
+          - heartbeat
+          - initialize
+          - home
+          - stand
+          - sit
           - arm
+          - enable_drive
           - renew
           - release
           - preset
@@ -767,7 +773,6 @@ components:
           title: Name
         password:
           type: string
-          maxLength: 128
           minLength: 1
           title: Password
       additionalProperties: false
@@ -1993,6 +1998,31 @@ components:
         owned: *id004
         held: *id004
         armed: *id004
+        acquire_ready: *id004
+        feedback_ready: *id004
+        initialize_ready: *id004
+        home_ready: *id004
+        stand_ready: *id004
+        sit_ready: *id004
+        initializing:
+          anyOf:
+          - type: string
+            enum:
+            - initialize
+            - home
+            - stand
+            - sit
+          - type: 'null'
+        performing:
+          anyOf:
+          - *id001
+          - type: 'null'
+        gestures_ready:
+          type: array
+          items: *id001
+        velocity_ready: *id004
+        heartbeat_active: *id004
+        heartbeat_sent: *id002
         owner:
           anyOf:
           - *id001
@@ -2039,6 +2069,18 @@ components:
       - owned
       - held
       - armed
+      - acquire_ready
+      - feedback_ready
+      - initialize_ready
+      - home_ready
+      - stand_ready
+      - sit_ready
+      - initializing
+      - performing
+      - gestures_ready
+      - velocity_ready
+      - heartbeat_active
+      - heartbeat_sent
       - owner
       - remaining_ms
       - clock_ns

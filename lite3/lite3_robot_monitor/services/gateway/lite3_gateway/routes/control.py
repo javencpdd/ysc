@@ -28,7 +28,21 @@ async def query_control(category: Literal["status", "audit", "presets"], request
 @router.post("/{action}")
 async def control_action(
     action: Literal[
-        "stop", "estop", "clear_estop", "acquire", "arm", "renew", "release", "preset", "velocity"
+        "stop",
+        "estop",
+        "clear_estop",
+        "acquire",
+        "heartbeat",
+        "initialize",
+        "home",
+        "stand",
+        "sit",
+        "arm",
+        "enable_drive",
+        "renew",
+        "release",
+        "preset",
+        "velocity",
     ],
     body: Command,
     request: Request,

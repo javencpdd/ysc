@@ -3,8 +3,11 @@
 import asyncio
 from contextlib import suppress
 
+BOOKMARK_PATHS = ("/monitor", "/video", "/control", "/console", "/diagnostics")
+HEADER_LIMIT = 4096
 
-async def http_redirect(cfg):
+
+def redirect_handler(cfg):
     async def handle(reader, writer):
         try:
             raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 2)
@@ -22,7 +25,7 @@ async def http_redirect(cfg):
             if host not in cfg["allowed_hosts"]:
                 return
             path = lines[0].split(" ")[1]
-            if path not in ("/monitor", "/console", "/video", "/diagnostics"):
+            if path not in BOOKMARK_PATHS:
                 path = "/"
             address = f"https://{host}:{cfg['port']}{path}"
             writer.write(
@@ -46,4 +49,10 @@ async def http_redirect(cfg):
             with suppress(OSError):
                 await writer.wait_closed()
 
-    return await asyncio.start_server(handle, cfg["host"], cfg["redirect_port"], limit=4096)
+    return handle
+
+
+async def http_redirect(cfg):
+    return await asyncio.start_server(
+        redirect_handler(cfg), cfg["host"], cfg["redirect_port"], limit=HEADER_LIMIT
+    )
