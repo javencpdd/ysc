@@ -18,7 +18,7 @@ class Gesture:
 # Vendor protocol §1.2.6 and §2.2. The finite new actions can settle in either stable posture.
 RESTING = (SITTING, STANDING)
 GESTURES = {
-    "打招呼": Gesture(SITTING, GREETING, 0, (SITTING,)),
+    "打招呼": Gesture(SITTING, GREETING, 0, RESTING),
     "翻身": Gesture(SITTING, 11, 0, RESTING),
     "后空翻": Gesture(SITTING, 18, 0, RESTING),
     "向前跳": Gesture(SITTING, SITTING, 11, RESTING),

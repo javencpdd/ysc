@@ -13,7 +13,7 @@ from lite3_contracts.errors import Problem
 from lite3_control.audit import Audit
 from lite3_control.authority import (
     Authority,
-    MOONWALK_STANDING_SETTLE,
+    GESTURE_REST_SETTLE,
     MOONWALK_STOP_SETTLE,
     SITTING_SETTLE,
     VELOCITY_PERIOD,
@@ -272,8 +272,8 @@ def test_initial_stand_follows_firmware_feedback(tmp_path, stopped_at):
                 USER, dict(lease, action="preset", name="打招呼", confirm=True, seq=7, issued_ns=now)
             )
             assert greet["performing"] == "打招呼" and not greet["velocity_ready"]
-            for pose in (20, 1):
-                now += 100_000_000
+            for pose in (20, 1, 1):
+                now += GESTURE_REST_SETTLE
                 feedback.update(snapshot(now, pose=pose), now)
                 authority.tick()
             assert authority.status(USER)["last_reason"] == "打招呼完成"
@@ -328,6 +328,63 @@ def test_unverified_gesture_is_also_blocked_without_firmware_feedback(tmp_path):
         assert authority.status(USER)["owned"]
     finally:
         authority.close()
+
+
+@pytest.mark.parametrize("case", ["stand", "sit", "early", "timeout", "fault", "wrong_gait", "moving"])
+def test_greeting_exit_requires_observed_wave_and_stable_feedback(tmp_path, case):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    audit = Audit(tmp_path / "audit.db")
+    authority = Authority(settings, output, latch, audit, lambda: now, feedback)
+
+    def sample_pose(pose, delay=100, **fields):
+        nonlocal now
+        now += delay * 1_000_000
+        feedback.update(snapshot(now, pose=pose, **fields), now)
+        authority.tick()
+        return authority.status(USER)
+
+    try:
+        feedback.update(snapshot(now, pose=1), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        authority.handle(USER, dict(envelope, action="heartbeat", seq=1))
+        authority.handle(USER, dict(envelope, action="preset", seq=2, name="打招呼"))
+        if case != "early":
+            sample_pose(20)
+        state = sample_pose(25, gait=int(case == "wrong_gait"), action=int(case == "moving"))
+        if case in ("stand", "sit"):
+            assert state["performing"] == "打招呼" and not state["velocity_ready"]
+            for pose in (25, 6, 4, 5):
+                assert sample_pose(pose)["heartbeat_active"]
+            final = 6 if case == "stand" else 1
+            assert sample_pose(final)["performing"] == "打招呼"
+            now += GESTURE_REST_SETTLE
+            authority.tick()
+            assert authority.status(USER)["performing"] == "打招呼"
+            state = sample_pose(final, 0)
+            assert state["last_reason"] == "打招呼完成" and state["owned"]
+            assert SOFT_STOP not in output.packets
+            assert sum(row["action"] == "greeting_feedback" for row in audit.recent()) == 1
+            return
+        if case == "timeout":
+            for seq in range(3, 13):
+                state = sample_pose(25, 300)
+                if seq < 12:
+                    assert state["performing"] == "打招呼"
+                    authority.handle(USER, dict(envelope, action="renew", seq=seq, issued_ns=now))
+        if case == "fault":
+            state = sample_pose(8)
+        assert state["locked"] and not state["held"]
+        assert output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
+        assert audit.recent()[0]["gesture"] == "打招呼"
+    finally:
+        authority.close()
+        audit.close()
 
 
 def test_unexpected_greeting_feedback_records_expected_and_received_state(tmp_path):
@@ -464,7 +521,7 @@ def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, run
         authority.tick()
         if final_pose == 6:
             assert authority.status(USER)["performing"] == "太空步"
-            now += MOONWALK_STANDING_SETTLE
+            now += GESTURE_REST_SETTLE
             authority.tick()
             assert authority.status(USER)["performing"] == "太空步"
             feedback.update(snapshot(now, pose=6, gait=0), now)

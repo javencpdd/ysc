@@ -38,7 +38,9 @@ LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模�
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
 MOONWALK_STOP_SETTLE = 2 * NS
-MOONWALK_STANDING_SETTLE = 250_000_000
+GESTURE_REST_SETTLE = 250_000_000
+GREETING_EXIT_POSTURE = (25, 0, 0)
+GREETING_EXIT_TIMEOUT = 3 * NS
 MOONWALK_STOP_POSTURE = (22, 0, 0)
 INITIALIZATION_STATES = {
     "initialize": (UNINITIALIZED, ADJUSTING_POSTURE),
@@ -220,6 +222,8 @@ class Authority:
                 if feedback.motion in (0, gesture.motion):
                     pending.observed |= feedback.motion == gesture.motion
                     return None
+        elif pending.action == "打招呼" and pending.observed:
+            return self._greeting_exit_result(pending, gesture, now)
         elif (feedback.pose, feedback.motion) == (gesture.pose, gesture.motion):
             pending.observed = True
             return None
@@ -231,19 +235,47 @@ class Authority:
         self._reject_gesture_feedback(pending, gesture)
         return None
 
+    def _rest_confirmed(self, pending):
+        feedback = self.feedback
+        received = min(feedback.pose_received, feedback.gait_received)
+        if pending.resting_pose != feedback.pose:
+            pending.resting_pose = feedback.pose
+            pending.resting_since = received
+        return received - pending.resting_since >= GESTURE_REST_SETTLE
+
+    def _greeting_exit_result(self, pending, gesture, now):
+        feedback = self.feedback
+        pose, gait, motion = feedback.pose, feedback.gait, feedback.motion
+        if feedback.gait_received <= pending.sent_at:
+            return None
+        if pose in gesture.resting_poses and gait in GAITS.values() and motion == 0:
+            return "打招呼完成" if self._rest_confirmed(pending) else None
+
+        pending.resting_pose = None
+        if pose == gesture.pose and motion == gesture.motion:
+            return None
+        if pose in (PREPARING_TO_STAND, RISING) and gait == motion == 0:
+            return None
+        # Observed after waving on lite3-01. Never treat this undocumented tuple as success.
+        if (pose, gait, motion) == GREETING_EXIT_POSTURE:
+            if pending.stop_posture_since is None:
+                pending.stop_posture_since = now
+                self._log(
+                    self.lease.owner, "greeting_feedback", "打招呼收尾，等待静止反馈",
+                    pose_code=pose, gait_code=gait, motion_code=motion,
+                )
+            if now < pending.stop_posture_since + GREETING_EXIT_TIMEOUT:
+                return None
+        self._reject_gesture_feedback(pending, gesture)
+        return None
+
     def _moonwalk_stop_result(self, pending, gesture, now):
         feedback = self.feedback
         pose, gait, motion = feedback.pose, feedback.gait, feedback.motion
         if pose == STANDING and gait in GAITS.values() and motion == 0:
-            # Only newly sampled standing feedback advances the confirmation interval.
-            received = min(feedback.pose_received, feedback.gait_received)
-            if pending.stop_standing_since is None:
-                pending.stop_standing_since = received
-            if received - pending.stop_standing_since >= MOONWALK_STANDING_SETTLE:
-                return "太空步已停止"
-            return None
+            return "太空步已停止" if self._rest_confirmed(pending) else None
 
-        pending.stop_standing_since = None
+        pending.resting_pose = None
         if pose == STANDING and gait == gesture.continuous_gait and motion in (0, gesture.motion):
             pending.observed |= motion == gesture.motion
             return None
