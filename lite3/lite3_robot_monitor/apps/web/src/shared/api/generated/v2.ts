@@ -892,6 +892,8 @@ export interface components {
             group: string;
             note: string;
             danger: boolean;
+            /** @description 暂停发送的原因。 */
+            disabled_reason?: string;
         };
         Profile: {
             id: string;

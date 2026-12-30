@@ -267,7 +267,7 @@ def test_initial_stand_follows_firmware_feedback(tmp_path, stopped_at):
                     feedback.update(snapshot(now, pose=pose), now)
                     authority.tick()
                 assert authority.status(USER)["initializing"] is None
-            assert set(authority.status(USER)["gestures_ready"]) == {"打招呼", "翻身", "后空翻", "向前跳"}
+            assert set(authority.status(USER)["gestures_ready"]) == {"打招呼", "向前跳"}
             greet = authority.handle(
                 USER, dict(lease, action="preset", name="打招呼", confirm=True, seq=7, issued_ns=now)
             )
@@ -307,23 +307,33 @@ class RecordedOutput:
         pass
 
 
-def test_unverified_gesture_is_also_blocked_without_firmware_feedback(tmp_path):
+@pytest.mark.parametrize("with_feedback", [False, True])
+def test_paused_gestures_are_listed_as_disabled_and_rejected(tmp_path, with_feedback):
     settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
     now = 1_000_000_000
     latch = Interlock(tmp_path / "lock.json", "loop")
     latch.store(False)
     output = RecordedOutput()
-    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now)
+    feedback = Feedback("loop") if with_feedback else None
+    if feedback is not None:
+        feedback.update(snapshot(now, pose=1), now)
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
     try:
         grant = authority.handle(USER, {"action": "acquire", "confirm": True})
         envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
-        authority.handle(USER, dict(envelope, action="arm", seq=1))
+        action = "heartbeat" if with_feedback else "arm"
+        state = authority.handle(USER, dict(envelope, action=action, seq=1))
         output.packets.clear()
-        presets = authority.handle(USER, {"action": "presets"})
-        assert "扭身体" not in {preset["name"] for preset in presets}
-        with pytest.raises(Problem, match="已暂停") as rejected:
-            authority.handle(USER, dict(envelope, action="preset", seq=2, name="扭身体"))
-        assert rejected.value.status == 403 and rejected.value.code == "preset_unverified"
+        presets = {item["name"]: item for item in authority.handle(USER, {"action": "presets"})}
+        assert "扭身体" not in presets
+        assert "disabled_reason" not in presets["扭身跳"]
+        for name in ("翻身", "后空翻"):
+            assert "超时" in presets[name]["disabled_reason"]
+            assert name not in state["gestures_ready"]
+        for seq, name in enumerate(("扭身体", "翻身", "后空翻"), start=2):
+            with pytest.raises(Problem, match=name + "已暂停") as rejected:
+                authority.handle(USER, dict(envelope, action="preset", seq=seq, name=name))
+            assert rejected.value.status == 403 and rejected.value.code == "preset_unverified"
         assert output.packets == []
         assert authority.status(USER)["owned"]
     finally:
@@ -425,8 +435,6 @@ def test_unexpected_greeting_feedback_records_expected_and_received_state(tmp_pa
 @pytest.mark.parametrize(
     "name,origin,executing,rest,code",
     [
-        ("翻身", 1, (11, 0), 1, 0x21010205),
-        ("后空翻", 1, (18, 0), 6, 0x21010502),
         ("向前跳", 1, (1, 11), 1, 0x2101050B),
         ("扭身跳", 6, (6, 4), 6, 0x2101020D),
     ],

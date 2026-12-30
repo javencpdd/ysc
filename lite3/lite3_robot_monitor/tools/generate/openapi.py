@@ -155,6 +155,8 @@ def schemas():
     view = obj(
         sid=STR, revision=INT, profile_id=STR, expires_ms=INT, state=STR, detail=STR, metrics=mapping({})
     )
+    preset = obj(name=STR, code=INT, value=INT, group=STR, note=STR, danger=BOOL)
+    preset["properties"]["disabled_reason"] = dict(type="string", description="暂停发送的原因。")
     return dict(
         definitions,
         Snapshot=snapshot,
@@ -194,7 +196,7 @@ def schemas():
             candidates=mapping(report),
         ),
         Control=device,
-        Preset=obj(name=STR, code=INT, value=INT, group=STR, note=STR, danger=BOOL),
+        Preset=preset,
         Profile=profile,
         Camera=camera,
         View=view,

@@ -70,9 +70,14 @@ async function checkControlOrder(page) {
   assert.equal(await page.getByText('运动模式', { exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: '开启低速移动', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: '扭身体', exact: true }).count(), 0)
-  await page.getByText('扭身体暂时停用，待核对固件动作反馈。', { exact: true }).waitFor()
+  await page.getByText('翻身、后空翻暂时停用。', { exact: true }).waitFor()
   for (const action of ['打招呼', '翻身', '后空翻', '向前跳', '扭身跳', '太空步']) {
     await page.getByRole('button', { name: action, exact: true }).waitFor()
+  }
+  for (const action of ['翻身', '后空翻']) {
+    const button = page.getByRole('button', { name: action, exact: true })
+    assert(await button.isDisabled())
+    assert.match(await button.getAttribute('title'), /等待动作反馈超时/)
   }
   assert.deepEqual(await page.locator('.control-readings dt').allTextContents(), [
     '机器人状态',

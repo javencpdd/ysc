@@ -57,6 +57,9 @@ const crawlPresetName = '正常/匍匐'
 const gaitLabels = { [crawlPresetName]: '匍匐' }
 const crawlAvailable = computed(() => gaits.value.some((preset) => preset.name === crawlPresetName))
 const gestures = computed(() => presets.value.filter((preset) => preset.group === '动作' && preset.name !== '停止动作'))
+const pausedGestures = computed(() =>
+  gestures.value.filter((preset) => preset.disabled_reason).map((preset) => preset.name),
+)
 const readyGestures = computed(() => state.value?.gestures_ready ?? [])
 
 const prompts = {
@@ -103,7 +106,7 @@ const choices = computed(() => {
   if (!available.value.preset) return []
   return [
     ...(available.value.standingPreset ? [...gaits.value, ...modePanels.value.flatMap((panel) => panel.presets)] : []),
-    ...gestures.value.filter((preset) => readyGestures.value.includes(preset.name)),
+    ...gestures.value.filter((preset) => !preset.disabled_reason && readyGestures.value.includes(preset.name)),
   ]
 })
 const driveEnabled = computed(() =>
@@ -460,7 +463,7 @@ function stop(action: 'stop' | 'estop') {
         @confirm="submitConfirmation"
       />
       <p v-else-if="!readyGestures.length" class="small muted">按机器人当前姿态开放相应动作。</p>
-      <p class="small muted">扭身体暂时停用，待核对固件动作反馈。</p>
+      <p v-if="pausedGestures.length" class="small muted">{{ pausedGestures.join('、') }}暂时停用。</p>
     </div>
   </section>
   <UdpTest

@@ -25,5 +25,11 @@ GESTURES = {
     "扭身跳": Gesture(STANDING, STANDING, 4, RESTING),
     "太空步": Gesture(STANDING, STANDING, 1, (STANDING,), continuous_gait=12),
 }
-PAUSED_GESTURE = "扭身体"
+HIDDEN_TWIST = "扭身体"
+FLIP_PAUSE_REASON = "实机等待动作反馈超时，待核对固件。"
+PAUSED_GESTURES = {
+    "翻身": FLIP_PAUSE_REASON,
+    "后空翻": FLIP_PAUSE_REASON,
+    HIDDEN_TWIST: "实机曾进入失控保护，待核对固件。",
+}
 STOP_GESTURE = "停止动作"

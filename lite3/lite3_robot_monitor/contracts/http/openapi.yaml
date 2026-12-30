@@ -2186,6 +2186,9 @@ components:
         group: *id001
         note: *id001
         danger: *id004
+        disabled_reason:
+          type: string
+          description: 暂停发送的原因。
       required:
       - name
       - code

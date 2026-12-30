@@ -18,7 +18,7 @@ from .feedback import (
     STANDING,
     UNINITIALIZED,
 )
-from .gestures import GESTURES, PAUSED_GESTURE, STOP_GESTURE
+from .gestures import GESTURES, HIDDEN_TWIST, PAUSED_GESTURES, STOP_GESTURE
 from .lease import Lease, MotionTransition
 from .protocol import BY_NAME, HEARTBEAT, PRESETS, SOFT_STOP, preset_packets, velocity_packets
 from .velocity import ZERO, check_settings, clamp
@@ -138,6 +138,8 @@ class Authority:
         return self.feedback is None or self.feedback.can_acquire(now)
 
     def _transition_ready(self, action, now):
+        if action in PAUSED_GESTURES:
+            return False
         lease = self.lease
         origins = (GESTURES[action].origin,) if action in GESTURES else INITIALIZATION_STATES[action]
         return bool(
@@ -535,8 +537,9 @@ class Authority:
         name = cmd.get("name")
         preset = BY_NAME.get(name) if isinstance(name, str) else None
         require(preset is not None and cmd.get("confirm") is True, "preset", "请确认预置指令")
-        require(name != PAUSED_GESTURE, "preset_unverified", "扭身体已暂停，等待核对固件动作反馈", 403)
-        lease = self.lease
+        reason = PAUSED_GESTURES.get(name)
+        if reason:
+            raise Problem("preset_unverified", f"{name}已暂停。{reason}", 403)
         if self.feedback is not None and name in GESTURES:
             self._begin_transition(actor, name, cmd, now)
             return
@@ -620,12 +623,19 @@ class Authority:
         if action == "status":
             return self.status(actor)
         if action == "presets":
-            return [
-                asdict(p)
-                for p in PRESETS
-                if p.name != PAUSED_GESTURE
-                and (self.feedback is None or p.name in LIVE_PRESETS or p.name in GESTURES or p.name == STOP_GESTURE)
-            ]
+            presets = []
+            for preset in PRESETS:
+                name = preset.name
+                if name == HIDDEN_TWIST:
+                    continue
+                supported = name in LIVE_PRESETS or name in GESTURES or name == STOP_GESTURE
+                if self.feedback is not None and not supported:
+                    continue
+                item = asdict(preset)
+                if name in PAUSED_GESTURES:
+                    item["disabled_reason"] = PAUSED_GESTURES[name]
+                presets.append(item)
+            return presets
         if action == "audit":
             actor.allow("ops", "operator")
             return self.audit.recent()

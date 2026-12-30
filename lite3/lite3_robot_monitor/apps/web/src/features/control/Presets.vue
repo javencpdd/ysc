@@ -10,8 +10,8 @@ defineEmits<{ choose: [item: Preset] }>()
       :key="option.name"
       class="btn"
       :class="{ safety: option.danger }"
-      :title="option.note"
-      :disabled="disabled || (enabledNames != null && !enabledNames.includes(option.name))"
+      :title="option.disabled_reason ?? option.note"
+      :disabled="disabled || !!option.disabled_reason || (enabledNames != null && !enabledNames.includes(option.name))"
       @click="$emit('choose', option)"
     >
       {{ labels?.[option.name] ?? option.name }}
