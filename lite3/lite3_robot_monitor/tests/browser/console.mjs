@@ -54,6 +54,28 @@ async function check(p, name) {
   assert(box.page <= box.window + 1, name + ' overflow ' + JSON.stringify(box))
   await p.screenshot({ path: folder + '/' + name + '.png', fullPage: true })
 }
+async function checkControlOrder(page) {
+  const sections = [
+    page.getByRole('heading', { name: /^控制状态/ }),
+    page.getByText('运动模式', { exact: true }),
+    page.getByRole('heading', { name: '步态切换', exact: true }),
+    page.getByRole('heading', { name: '移动与速度', exact: true }),
+    page.getByRole('heading', { name: '原厂动作', exact: true }),
+    page.getByText('自定义 UDP 报文测试', { exact: true }),
+  ]
+  await Promise.all(sections.map((section) => section.waitFor()))
+  const positions = await Promise.all(sections.map(async (section) => (await section.boundingBox()).y))
+  assert(positions.slice(1).every((top, i) => top > positions[i]), 'unexpected control section order')
+  assert.equal(await page.getByText('运动模式与原厂动作', { exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: '开启低速移动', exact: true }).count(), 0)
+  assert.deepEqual(await page.locator('.control-readings dt').allTextContents(), [
+    '机器人状态',
+    '设备步态',
+    '心跳状态',
+    '控制权',
+  ])
+  await page.locator('.control-readings').getByText('本页持有', { exact: true }).waitFor()
+}
 async function checkDrive(page, readControl) {
   const move = page.getByRole('group', { name: '平移摇杆' })
   const turn = page.getByRole('group', { name: '水平转向摇杆' })
@@ -75,8 +97,9 @@ async function checkDrive(page, readControl) {
   }
   assert.equal(await target.locator('b').count(), 3)
   assert.deepEqual(await inputs.evaluateAll((items) => items.map((item) => item.value)), ['0', '0', '0'])
-  const rail = await turn.boundingBox()
-  const centerY = rail.y + rail.height / 2
+  await turn.scrollIntoViewIfNeeded()
+  let rail = await turn.boundingBox()
+  let centerY = rail.y + rail.height / 2
   await page.mouse.move(rail.x + rail.width / 2, centerY)
   await page.mouse.down()
   await page.mouse.move(rail.x + 2, centerY)
@@ -91,6 +114,7 @@ async function checkDrive(page, readControl) {
   assert(await send.isDisabled())
   await inputs.nth(0).fill('0.08')
   await inputs.nth(2).fill('-0.12')
+  await send.scrollIntoViewIfNeeded()
   const button = await send.boundingBox()
   await page.mouse.move(button.x + 20, button.y + 15)
   await page.mouse.down()
@@ -101,7 +125,10 @@ async function checkDrive(page, readControl) {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
   const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await move.scrollIntoViewIfNeeded()
   const circle = await move.boundingBox()
+  rail = await turn.boundingBox()
+  centerY = rail.y + rail.height / 2
   const ahead = { id: 1, x: circle.x + circle.width / 2, y: circle.y + 2 }
   const right = { id: 2, x: rail.x + rail.width - 3, y: centerY }
   for (const first of [ahead, right]) {
@@ -296,25 +323,39 @@ try {
   await controller.getByRole('heading', { name: '运动控制', exact: true }).waitFor()
   await controller.getByRole('button', { name: '申请控制权' }).waitFor()
   const drive = controller.getByRole('button', { name: '按住发送', exact: false })
+  const lowGait = controller.getByRole('button', { name: '平地低速', exact: true })
   await drive.waitFor()
+  await lowGait.waitFor()
   assert(await drive.isDisabled())
+  assert(await lowGait.isDisabled())
   assert.deepEqual(writesOnControl, [])
   await controller.getByRole('button', { name: '申请控制权' }).click()
   assert.deepEqual(writesOnControl, [])
   await controller.getByRole('button', { name: '确认接管' }).click()
   await controller.getByRole('button', { name: '开启心跳' }).click()
-  const enableDrive = controller.getByRole('button', { name: '开启低速移动' })
-  await enableDrive.waitFor()
+  await lowGait.click()
+  const gaitConfirmation = controller.getByRole('group', { name: '确认运动操作' })
+  const confirmGait = gaitConfirmation.getByRole('button', { name: '确认发送', exact: true })
+  await confirmGait.waitFor()
+  assert(await drive.isDisabled())
   const beforeConfirm = await controller.evaluate(() => window.telemetry.length)
   await sleep(6400)
   assert((await controller.evaluate(() => window.telemetry.length)) > beforeConfirm + 20)
   assert(writesOnControl.filter((url) => url.endsWith('/renew')).length >= 4)
   assert(writesOnControl.filter((url) => url.endsWith('/heartbeat')).length === 1)
-  assert(!writesOnControl.some((url) => url.endsWith('/enable_drive') || url.endsWith('/release')))
-  await enableDrive.click()
+  assert(!writesOnControl.some((url) => /\/(preset|enable_drive|arm|velocity|release)$/.test(url)))
+  const requestedGait = controller.waitForResponse((reply) => reply.url().endsWith('/control/preset'))
+  await confirmGait.click()
+  const gaitReply = await requestedGait
+  assert(gaitReply.ok())
+  assert.equal(gaitReply.request().postDataJSON().name, '平地低速')
+  assert.equal(gaitReply.request().postDataJSON().confirm, true)
   await controller.waitForFunction(() =>
     [...document.querySelectorAll('button')].some((button) => button.textContent.includes('按住发送') && !button.disabled),
   )
+  assert(!writesOnControl.some((url) => /\/(enable_drive|arm|velocity)$/.test(url)))
+  await checkControlOrder(controller)
+  console.log('PASS motion section order and direct gait selection after heartbeat')
   const other = await controller.context().newPage()
   await other.goto(base + '/control')
   await other.getByRole('heading', { name: '运动控制', exact: true }).waitFor()

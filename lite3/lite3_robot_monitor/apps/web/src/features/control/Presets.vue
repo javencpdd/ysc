@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Preset } from '@/shared/api/types'
-defineProps<{ presets: Preset[]; disabled: boolean }>()
+defineProps<{ presets: Preset[]; disabled: boolean; enabledNames?: string[] }>()
 defineEmits<{ choose: [item: Preset] }>()
 </script>
 <template>
@@ -11,7 +11,7 @@ defineEmits<{ choose: [item: Preset] }>()
       class="btn"
       :class="{ safety: option.danger }"
       :title="option.note"
-      :disabled="disabled"
+      :disabled="disabled || (enabledNames != null && !enabledNames.includes(option.name))"
       @click="$emit('choose', option)"
     >
       {{ option.name }}

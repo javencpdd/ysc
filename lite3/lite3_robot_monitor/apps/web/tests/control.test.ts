@@ -11,6 +11,7 @@ import OperatorLease from '@/features/control/OperatorLease.vue'
 vi.mock('@/shared/api/http', () => ({ request: vi.fn() }))
 const http = vi.mocked(request)
 const calls = (name: string) => http.mock.calls.filter(([path]) => path === '/control/' + name)
+const lowGait = { name: '平地低速', code: 0x21010300, value: 0, group: '步态', note: '', danger: false }
 let c: ReturnType<typeof useControlSession>
 let teardown: (() => void) | undefined
 let now = 0
@@ -66,7 +67,7 @@ beforeEach(() => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
   now = 0
   http.mockImplementation(async (path) => {
-    if (path === '/control/presets') return []
+    if (path === '/control/presets') return [lowGait]
     if (path === '/control/acquire') return { ...status(true), generation: 'A' }
     return status(path !== '/control/status', path !== '/control/status')
   })
@@ -188,7 +189,7 @@ describe('tab ownership (in-memory requests only)', () => {
       expires_in: 60,
     }
     http.mockImplementation(async (path) => {
-      if (path === '/control/presets') return []
+      if (path === '/control/presets') return [lowGait]
       const device = { ...status(path !== '/control/status'), feedback_ready: false }
       if (path === '/control/acquire') return { ...device, home_ready: true, generation: 'A' }
       if (path === '/control/home') return { ...device, initializing: 'home' }
@@ -204,7 +205,7 @@ describe('tab ownership (in-memory requests only)', () => {
     await button('确认接管')?.trigger('click')
     await flushPromises()
     expect(calls('home')).toHaveLength(0)
-    expect(button('开启低速移动')?.attributes('disabled')).toBeDefined()
+    expect(button('平地低速')?.attributes('disabled')).toBeDefined()
     expect(button('关节回零')).toBeDefined()
     await button('关节回零')?.trigger('click')
     await button('取消')?.trigger('click')
@@ -220,7 +221,7 @@ describe('tab ownership (in-memory requests only)', () => {
     expect(calls('home')).toHaveLength(1)
     expect(calls('home')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
     expect(button('站立')).toBeUndefined()
-    expect(button('开启低速移动')?.attributes('disabled')).toBeDefined()
+    expect(button('平地低速')?.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('动作执行中')
   })
   it('cancels a pending homing confirmation if the telemetry link drops', async () => {
@@ -259,7 +260,7 @@ describe('tab ownership (in-memory requests only)', () => {
       expires_in: 60,
     }
     http.mockImplementation(async (path) => {
-      if (path === '/control/presets') return []
+      if (path === '/control/presets') return [lowGait]
       const device = { ...status(path !== '/control/status'), feedback_ready: false }
       if (path === '/control/acquire')
         return { ...device, heartbeat_active: false, heartbeat_sent: 0, generation: 'A' }
@@ -275,20 +276,22 @@ describe('tab ownership (in-memory requests only)', () => {
     await button('确认接管')?.trigger('click')
     await flushPromises()
     expect(button('初始化并站立')).toBeUndefined()
-    expect(wrapper.text()).toContain('待命 · 0 包')
+    expect(wrapper.get('.control-readings').text()).toContain('待命')
+    expect(wrapper.get('.control-readings').text()).toContain('0 包')
     await button('开启心跳')?.trigger('click')
     await flushPromises()
     expect(calls('heartbeat')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
-    expect(wrapper.text()).toContain('自动发送中 · 1 包')
+    expect(wrapper.get('.control-readings').text()).toContain('自动发送中')
+    expect(wrapper.get('.control-readings').text()).toContain('1 包')
     expect(button('关节回零')).toBeUndefined()
     await button('初始化并站立')?.trigger('click')
     expect(calls('initialize')).toHaveLength(0)
     await button('确认初始化并站立')?.trigger('click')
     await flushPromises()
     expect(calls('initialize')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
-    expect(button('开启低速移动')?.attributes('disabled')).toBeDefined()
+    expect(button('平地低速')?.attributes('disabled')).toBeDefined()
   })
-  it('keeps the speed and movement controls visible and enables them with one command', async () => {
+  it('prepares movement directly from gait selection and waits for feedback', async () => {
     user.value = {
       name: 'operator',
       role: 'operator',
@@ -297,10 +300,14 @@ describe('tab ownership (in-memory requests only)', () => {
       video: false,
       expires_in: 60,
     }
+    let released = false
     http.mockImplementation(async (path) => {
-      if (path === '/control/presets') return []
+      if (path === '/control/presets') return [lowGait]
       if (path === '/control/acquire') return { ...status(true), generation: 'A' }
-      return status(path !== '/control/status', path === '/control/enable_drive')
+      if (path === '/control/preset') return { ...status(true, true), velocity_ready: false }
+      if (path === '/control/release') released = true
+      if (released) return { ...status(), last_reason: '已释放' }
+      return status(path !== '/control/status', path === '/control/renew')
     })
     const wrapper = mountPanel()
     teardown = () => wrapper.unmount()
@@ -309,16 +316,37 @@ describe('tab ownership (in-memory requests only)', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('移动与速度')
     expect(wrapper.findAll('input[type="number"]')).toHaveLength(3)
+    expect(wrapper.findAll('.control-readings dt').map((item) => item.text())).toEqual([
+      '机器人状态',
+      '设备步态',
+      '心跳状态',
+      '控制权',
+    ])
+    expect(wrapper.get('.control-readings').text()).toContain('未分配')
     expect(button('按住发送')?.attributes('disabled')).toBeDefined()
+    expect(button('开启低速移动')).toBeUndefined()
+    expect(button('平地低速')?.attributes('disabled')).toBeDefined()
     await button('申请控制权')?.trigger('click')
     await button('确认接管')?.trigger('click')
     await flushPromises()
-    expect(button('开启低速移动')?.attributes('disabled')).toBeUndefined()
-    await button('开启低速移动')?.trigger('click')
+    expect(wrapper.get('.control-readings').text()).toContain('本页持有')
+    expect(button('平地低速')?.attributes('disabled')).toBeUndefined()
+    await button('平地低速')?.trigger('click')
+    expect(calls('preset')).toHaveLength(0)
+    const confirmation = wrapper.get('[aria-label="确认运动操作"]')
+    expect(confirmation.element.closest('section')?.querySelector('h2')?.textContent).toBe('步态切换')
+    await button('确认发送')?.trigger('click')
     await flushPromises()
-    expect(calls('enable_drive')[0][2]).toMatchObject({ confirm: true, generation: 'A' })
+    expect(calls('preset')[0][2]).toMatchObject({ name: '平地低速', confirm: true, generation: 'A' })
+    expect(button('按住发送')?.attributes('disabled')).toBeDefined()
+    await vi.advanceTimersByTimeAsync(1100)
     expect(button('按住发送')?.attributes('disabled')).toBeUndefined()
+    expect(calls('enable_drive')).toHaveLength(0)
     expect(calls('velocity')).toHaveLength(0)
+    await button('释放控制权')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.control-readings').text()).toContain('已释放')
+    expect(button('按住发送')?.attributes('disabled')).toBeDefined()
   })
   it('retains the lease on blur and releases it when the browser document closes', async () => {
     await attach()

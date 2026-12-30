@@ -11,7 +11,7 @@ from lite3_contracts.config import Runtime
 from lite3_contracts.envelope import sample
 from lite3_contracts.errors import Problem
 from lite3_control.audit import Audit
-from lite3_control.authority import Authority, DRIVE_PRESETS, SITTING_SETTLE, VELOCITY_PERIOD
+from lite3_control.authority import Authority, SITTING_SETTLE, VELOCITY_PERIOD
 from lite3_control.feedback import Feedback
 from lite3_control.interlock import Interlock
 from lite3_control.protocol import BY_NAME, HEARTBEAT, SOFT_STOP, preset_packets, velocity_packets
@@ -93,6 +93,8 @@ def test_production_motion_gates_and_stop(tmp_path):
 
             assert drive("heartbeat", confirm=True)["heartbeat_active"]
             assert drain() == [HEARTBEAT]
+            with pytest.raises(Problem, match="静止站立力控"):
+                drive("preset", name="平地中速", confirm=True)
             with pytest.raises(Problem, match="静止站立力控"):
                 drive("arm", confirm=True)
             with pytest.raises(Problem, match="无法执行"):
@@ -370,10 +372,12 @@ def test_enable_drive_applies_modes_at_zero_and_waits_for_fresh_low_gait(tmp_pat
         assert output.packets == [
             HEARTBEAT,
             *velocity_packets(ZERO),
-            *(packet for name in DRIVE_PRESETS for packet in preset_packets(BY_NAME[name])),
+            *preset_packets(BY_NAME["移动模式"]),
+            *preset_packets(BY_NAME["平地低速"]),
+            *preset_packets(BY_NAME["自主模式"]),
             *velocity_packets(ZERO),
         ]
-        with pytest.raises(Problem, match="平地低速"):
+        with pytest.raises(Problem, match="所选步态"):
             authority.handle(USER, dict(envelope, action="velocity", seq=3, velocity=[0.03, 0, 0]))
         feedback.update(snapshot(now), now)
         assert not authority.status(USER)["velocity_ready"]
@@ -393,7 +397,8 @@ def test_enable_drive_applies_modes_at_zero_and_waits_for_fresh_low_gait(tmp_pat
         authority.close()
 
 
-def test_gait_switch_waits_for_new_matching_feedback(tmp_path):
+@pytest.mark.parametrize("already_armed", [False, True])
+def test_gait_switch_waits_for_new_matching_feedback(tmp_path, already_armed):
     settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
     now = 1_000_000_000
     feedback = Feedback("loop")
@@ -406,7 +411,7 @@ def test_gait_switch_waits_for_new_matching_feedback(tmp_path):
         grant = authority.handle(USER, {"action": "acquire", "confirm": True})
         next_seq = 0
 
-        def command(action, **body):
+        def command(action, *, confirm=True, **body):
             nonlocal next_seq
             next_seq += 1
             return authority.handle(
@@ -417,7 +422,7 @@ def test_gait_switch_waits_for_new_matching_feedback(tmp_path):
                     generation=grant["generation"],
                     seq=next_seq,
                     issued_ns=now,
-                    confirm=True,
+                    confirm=confirm,
                 ),
             )
 
@@ -435,21 +440,39 @@ def test_gait_switch_waits_for_new_matching_feedback(tmp_path):
             "抓地越障",
             "高踏步越障",
         }
+        with pytest.raises(Problem, match="开启心跳"):
+            command("preset", name="高踏步越障")
+        assert output.packets == []
         command("heartbeat")
-        command("enable_drive")
-        now += 100_000_000
-        feedback.update(snapshot(now), now)
-        authority.tick()
-        assert authority.status(USER)["velocity_ready"]
+        with pytest.raises(Problem, match="确认预置指令"):
+            command("preset", name="高踏步越障", confirm=False)
+        assert output.packets == [HEARTBEAT]
+        if already_armed:
+            command("enable_drive")
+            now += 100_000_000
+            feedback.update(snapshot(now), now)
+            authority.tick()
+            assert authority.status(USER)["velocity_ready"]
+        output.packets.clear()
+        toggled = command("preset", name="正常/匍匐")
+        assert toggled["armed"] == already_armed and not toggled["velocity_ready"]
+        assert output.packets == [
+            *velocity_packets(ZERO),
+            *preset_packets(BY_NAME["移动模式"]),
+            *preset_packets(BY_NAME["正常/匍匐"]),
+        ]
         output.packets.clear()
         action = command("preset", name="高踏步越障")
-        assert not action["velocity_ready"] and action["gait"] == "平地低速"
-        assert output.packets == [
+        assert action["armed"] and not action["velocity_ready"] and action["gait"] == "平地低速"
+        expected = [
             *velocity_packets(ZERO),
             *preset_packets(BY_NAME["移动模式"]),
             *preset_packets(BY_NAME["高踏步越障"]),
             *preset_packets(BY_NAME["自主模式"]),
         ]
+        if not already_armed:
+            expected = [HEARTBEAT, *expected, *velocity_packets(ZERO)]
+        assert output.packets == expected
         feedback.update(snapshot(now, gait=13), now)
         with pytest.raises(Problem, match="所选步态"):
             command("velocity", velocity=[0.1, 0, 0])

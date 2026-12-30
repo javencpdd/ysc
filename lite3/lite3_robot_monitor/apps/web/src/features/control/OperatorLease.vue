@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, shallowRef, watch } from 'vue'
-import { LockKeyhole } from 'lucide-vue-next'
+import { computed, inject, shallowRef, watch } from 'vue'
+import { Activity, Footprints, HeartPulse, KeyRound, LockKeyhole } from 'lucide-vue-next'
 import { canOperate, canStop } from '@/app/session'
 import { fields, link } from '@/features/telemetry/snapshot'
 import type { Preset } from '@/shared/api/types'
 import { fmt } from '@/shared/ui/format'
 import { controlSessionKey } from './ControlSession'
+import ControlConfirmation from './ControlConfirmation.vue'
 import EmergencyStop from './EmergencyStop.vue'
 import VelocityInput from './VelocityInput.vue'
 import Presets from './Presets.vue'
@@ -17,15 +18,18 @@ const posture = computed(() => {
   const current = fields.value?.basic_state
   return current?.quality === 'fresh' ? current.value : null
 })
+const ownership = computed(() => {
+  if (owned.value) return '本页持有'
+  if (state.value?.owned) return '正在释放'
+  if (state.value?.last_reason?.includes('已释放')) return '已释放'
+  return state.value?.held ? '其他页面持有' : '未分配'
+})
 const standingReady = computed(() => state.value?.feedback_ready && state.value.acquire_ready)
 const changing = computed(() => Boolean(state.value?.initializing || state.value?.performing))
-const choices = computed(() =>
-  presets.value.filter((preset) =>
-    preset.group === '动作' ? state.value?.gestures_ready.includes(preset.name) : armed.value,
-  ),
-)
+const modes = computed(() => presets.value.filter((preset) => preset.group === '模式'))
 const gaits = computed(() => presets.value.filter((preset) => preset.group === '步态'))
-const modesAndActions = computed(() => choices.value.filter((preset) => preset.group !== '步态'))
+const gestures = computed(() => presets.value.filter((preset) => preset.group === '动作'))
+const readyGestures = computed(() => state.value?.gestures_ready ?? [])
 
 const prompts = {
   clear_estop: { label: '确认解锁', detail: '确认现场安全后解除本地急停锁。解除后需要重新申请控制权。' },
@@ -44,16 +48,17 @@ const prompts = {
 type ConfirmAction = keyof typeof prompts
 const pending = shallowRef<{
   action: ConfirmAction | 'preset'
+  place: 'status' | 'gait' | 'gestures'
   label: string
   detail: string
   name?: string
 }>()
-const confirmation = shallowRef<HTMLElement>()
 const available = computed(() => {
   const current = state.value
   const allowed = current?.commissioned && current.interlock_valid && canOperate.value && !waiting.value
   const online = allowed && !current.locked && link.value === 'up'
   const interactive = online && owned.value && current.heartbeat_active && !changing.value
+  const preset = interactive && !input.value && !current.velocity?.some((axis) => axis !== 0)
   return {
     clear_estop: allowed && current.locked,
     acquire: online && !current.held && current.acquire_ready,
@@ -62,13 +67,17 @@ const available = computed(() => {
     home: interactive && current.home_ready,
     stand: interactive && current.stand_ready,
     sit: interactive && current.sit_ready,
-    enable_drive: interactive && standingReady.value && !current.velocity_ready,
-    preset:
-      interactive &&
-      choices.value.length > 0 &&
-      !input.value &&
-      !current.velocity?.some((axis) => axis !== 0),
+    preset,
+    gait: preset && standingReady.value,
   }
+})
+const choices = computed(() => {
+  if (!available.value.preset) return []
+  return [
+    ...(available.value.gait ? gaits.value : []),
+    ...(armed.value ? modes.value : []),
+    ...gestures.value.filter((preset) => readyGestures.value.includes(preset.name)),
+  ]
 })
 const driveEnabled = computed(() =>
   Boolean(
@@ -93,9 +102,8 @@ const driveHint = computed(() => {
   if (!current?.heartbeat_active) return '先开启心跳。'
   if (pending.value || changing.value || waiting.value) return '等待当前操作结束。'
   if (link.value !== 'up') return '等待遥测连接。'
-  if (!standingReady.value) return '机器人站稳并进入力控后，可开启低速移动。'
-  if (current.armed) return '等待所选步态反馈并确认自主模式，或点击「开启低速移动」。'
-  return '点击「开启低速移动」后，可使用摇杆或填写三轴速度。'
+  if (!standingReady.value) return '机器人站稳并进入力控后，可在上方选择步态。'
+  return '在上方选择步态并确认，收到设备回报后即可移动。'
 })
 const canConfirm = computed(() => {
   const prompt = pending.value
@@ -109,18 +117,18 @@ watch(canConfirm, (allowed) => {
   if (!allowed) pending.value = undefined
 })
 function preview(action: ConfirmAction) {
-  if (available.value[action]) pending.value = { action, ...prompts[action] }
+  if (available.value[action]) pending.value = { action, place: 'status', ...prompts[action] }
 }
 function previewPreset(preset: Preset) {
   if (!available.value.preset || pending.value || !choices.value.includes(preset)) return
   zero()
   pending.value = {
     action: 'preset',
+    place: preset.group === '步态' ? 'gait' : preset.group === '动作' ? 'gestures' : 'status',
     name: preset.name,
     label: '确认发送',
     detail: `确认现场安全后发送「${preset.name}」。${preset.note}`,
   }
-  void nextTick(() => confirmation.value?.focus())
 }
 function submitConfirmation() {
   const selected = pending.value
@@ -169,6 +177,30 @@ function stop(action: 'stop' | 'estop') {
     <div v-if="issue" class="notice error">控制服务不可用。{{ issue }}</div>
     <div v-else-if="!state" class="empty">正在读取控制服务状态…</div>
     <template v-else>
+      <dl class="control-readings">
+        <div :class="{ caution: posture === '失控保护' }">
+          <dt><Activity :size="17" aria-hidden="true" />机器人状态</dt>
+          <dd>{{ posture ?? '等待状态样本' }}</dd>
+        </div>
+        <div>
+          <dt><Footprints :size="17" aria-hidden="true" />设备步态</dt>
+          <dd>{{ state.gait ?? '等待反馈' }}</dd>
+        </div>
+        <div :class="{ sending: state.heartbeat_active }">
+          <dt><HeartPulse :size="17" aria-hidden="true" />心跳状态</dt>
+          <dd>
+            <span>{{ state.heartbeat_active ? '自动发送中' : '待命' }}</span>
+            <small>{{ state.heartbeat_sent }} 包</small>
+          </dd>
+        </div>
+        <div :class="{ sending: owned }">
+          <dt><KeyRound :size="17" aria-hidden="true" />控制权</dt>
+          <dd>
+            <span>{{ ownership }}</span>
+            <small v-if="ownership === '其他页面持有' && state.owner">{{ state.owner }}</small>
+          </dd>
+        </div>
+      </dl>
       <p v-if="!state.commissioned" class="notice">
         <LockKeyhole />实机运动尚未投运，请由 103 管理员设置开机授权。
       </p>
@@ -181,18 +213,8 @@ function stop(action: 'stop' | 'estop') {
       </p>
       <div class="safety-row">
         <span
-          >机器人状态 <b>{{ posture ?? '等待状态样本' }}</b></span
-        >
-        <span
-          >控制权 <b>{{ owned ? '本页持有' : state.held ? state.owner || '其他页面' : '未分配' }}</b></span
-        >
-        <span
           >本地锁
           <b>{{ !state.interlock_valid ? '保护性锁定' : state.locked ? '已锁定' : '已解除' }}</b></span
-        >
-        <span
-          >心跳
-          <b>{{ state.heartbeat_active ? '自动发送中' : '待命' }} · {{ state.heartbeat_sent }} 包</b></span
         >
         <span
           >已发送 <b>{{ state.sent }}</b></span
@@ -271,22 +293,14 @@ function stop(action: 'stop' | 'estop') {
           <button class="btn" v-if="owned" @click="act('release')">释放控制权</button>
           <span class="muted small">{{ state.last_reason }}</span>
         </div>
-        <div
-          v-if="pending"
-          ref="confirmation"
-          class="notice warn confirmation"
-          role="group"
-          aria-label="确认运动操作"
-          tabindex="-1"
-        >
-          <p role="status">{{ pending.detail }}</p>
-          <div class="flex wrap">
-            <button class="btn" @click="pending = undefined">取消</button>
-            <button class="btn primary" :disabled="!canConfirm" @click="submitConfirmation">
-              {{ pending.label }}
-            </button>
-          </div>
-        </div>
+        <ControlConfirmation
+          v-if="pending?.place === 'status'"
+          :detail="pending.detail"
+          :label="pending.label"
+          :disabled="!canConfirm"
+          @cancel="pending = undefined"
+          @confirm="submitConfirmation"
+        />
         <p v-if="owned && changing" class="notice warn">
           {{
             state.initializing === 'sit'
@@ -294,28 +308,37 @@ function stop(action: 'stop' | 'estop') {
               : '正在等机器人反馈。请留在本页，随时可停止并释放或急停锁定。'
           }}
         </p>
-        <details v-if="modesAndActions.length && owned && state.heartbeat_active && !changing">
-          <summary>运动模式与原厂动作</summary>
+        <details v-if="modes.length">
+          <summary>运动模式</summary>
           <Presets
-            :presets="modesAndActions"
-            :disabled="!!pending || !available.preset"
+            :presets="modes"
+            :disabled="!!pending || !available.preset || !armed"
             @choose="previewPreset"
           />
         </details>
       </div>
     </template>
   </section>
+  <section v-if="canOperate && gaits.length" class="panel">
+    <div class="panel-head">
+      <h2>步态切换</h2>
+    </div>
+    <div class="stack">
+      <Presets :presets="gaits" :disabled="!!pending || !available.gait" @choose="previewPreset" />
+      <ControlConfirmation
+        v-if="pending?.place === 'gait'"
+        :detail="pending.detail"
+        :label="pending.label"
+        :disabled="!canConfirm"
+        @cancel="pending = undefined"
+        @confirm="submitConfirmation"
+      />
+      <p v-else class="small muted">站稳后选择步态并确认，收到设备回报后可使用下方摇杆。</p>
+    </div>
+  </section>
   <section v-if="canOperate" class="panel">
     <div class="panel-head">
       <h2>移动与速度</h2>
-      <button
-        v-if="!state?.velocity_ready"
-        class="btn primary"
-        :disabled="!!pending || !available.enable_drive"
-        @click="act('enable_drive', { confirm: true })"
-      >
-        开启低速移动
-      </button>
     </div>
     <p v-if="driveHint" class="muted small" role="status">{{ driveHint }}</p>
     <div class="drive">
@@ -344,19 +367,27 @@ function stop(action: 'stop' | 'estop') {
       />
     </div>
   </section>
-  <section v-if="canOperate && gaits.length" class="panel">
+  <section v-if="canOperate" class="panel">
     <div class="panel-head">
-      <h2>步态切换</h2>
-      <span class="small muted"
-        >设备步态 <b>{{ state?.gait ?? '等待反馈' }}</b></span
-      >
+      <h2>原厂动作</h2>
     </div>
-    <Presets
-      :presets="gaits"
-      :disabled="!!pending || !available.preset || !armed"
-      @choose="previewPreset"
-    />
-    <p class="small muted gait-hint">开启低速移动后，松开摇杆并等机器人停稳，再选择步态。</p>
+    <div class="stack">
+      <Presets
+        :presets="gestures"
+        :enabled-names="readyGestures"
+        :disabled="!!pending || !available.preset"
+        @choose="previewPreset"
+      />
+      <ControlConfirmation
+        v-if="pending?.place === 'gestures'"
+        :detail="pending.detail"
+        :label="pending.label"
+        :disabled="!canConfirm"
+        @cancel="pending = undefined"
+        @confirm="submitConfirmation"
+      />
+      <p v-else-if="!readyGestures.length" class="small muted">按机器人当前姿态开放相应动作。</p>
+    </div>
   </section>
   <UdpTest
     v-if="canOperate"
@@ -366,6 +397,61 @@ function stop(action: 'stop' | 'estop') {
   />
 </template>
 <style scoped>
+.control-readings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.control-readings > div {
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--page);
+}
+.control-readings dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.control-readings dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.control-readings small {
+  font-size: 12px;
+  font-weight: 500;
+}
+.control-readings .sending {
+  color: var(--green);
+  background: var(--good-bg);
+}
+.control-readings .caution {
+  color: var(--orange);
+  background: var(--warning-bg);
+}
+@media (max-width: 660px) {
+  .control-readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .control-readings > div {
+    padding: 8px;
+  }
+  .control-readings dd {
+    font-size: 15px;
+  }
+}
 .safety-row {
   display: flex;
   gap: 10px 28px;
@@ -382,19 +468,11 @@ function stop(action: 'stop' | 'estop') {
 .safety-row ~ * {
   margin-top: 15px;
 }
-.confirmation {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-}
 summary {
   cursor: pointer;
   font-size: 13px;
   color: var(--sub);
   margin: 8px 0;
-}
-.gait-hint {
-  margin-top: 12px;
 }
 .drive {
   display: grid;

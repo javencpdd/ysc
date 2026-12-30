@@ -35,7 +35,6 @@ GAITS = {
 }
 GAIT_TOGGLE = "正常/匍匐"
 LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模式", "手动模式")
-DRIVE_PRESETS = ("移动模式", "平地低速", "自主模式")
 GESTURES = {"扭身体": (STANDING, STANDING, 2), "打招呼": (SITTING, GREETING, 0)}
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
@@ -376,6 +375,44 @@ class Authority:
         self._log(actor, "estop", self.last_reason, **self.last_stop)
         return self.status(actor)
 
+    def _require_drive_ready(self, now):
+        require(
+            self.velocity == ZERO and (self.feedback is None or self.feedback.stationary),
+            "moving",
+            "请先停止移动",
+            409,
+        )
+        require(
+            (self.feedback is None or self.next_beat)
+            and self.lease.transition is None
+            and self._feedback_ready(now)
+            and self._acquire_ready(now),
+            "feedback",
+            "等待机器人进入静止站立力控并开启心跳",
+            409,
+        )
+
+    def _prepare_gait(self, name, now, *, refresh_hold=False):
+        self._require_drive_ready(now)
+        self._reset_velocity()
+        lease = self.lease
+        # Gait commands require movement mode outside AI. Speed stays at zero until feedback matches.
+        mode_packets = tuple(
+            packet for mode in ("移动模式", name, "自主模式") for packet in preset_packets(BY_NAME[mode])
+        )
+        zero = velocity_packets(ZERO)
+        packets = zero + mode_packets
+        if refresh_hold or not lease.armed:
+            lease.armed = True
+            self.next_beat = now + self.period
+            packets = (HEARTBEAT,) + packets + zero
+        self._deliver(packets)
+        lease.autonomous = True
+        lease.drive_gait = GAITS[name]
+        lease.drive_requested_at = now
+        self.last_reason = "已请求" + name + "，等待设备步态反馈"
+        return mode_packets
+
     def _run_preset(self, actor, cmd, now):
         name = cmd.get("name")
         preset = BY_NAME.get(name) if isinstance(name, str) else None
@@ -384,6 +421,32 @@ class Authority:
         if self.feedback is not None and name in GESTURES:
             self._begin_transition(actor, name, cmd, now)
             return
+        if name in GAITS:
+            packets = self._prepare_gait(name, now)
+        else:
+            packets = self._switch_preset(preset, now)
+        self._log(
+            actor,
+            "preset",
+            "已发送，等待或查看设备反馈",
+            name=name,
+            code=hex(preset.code),
+            packets=[packet.hex() for packet in packets],
+        )
+
+    def _switch_preset(self, preset, now):
+        name = preset.name
+        lease = self.lease
+        if name == GAIT_TOGGLE:
+            self._require_drive_ready(now)
+            self._reset_velocity()
+            packets = preset_packets(BY_NAME["移动模式"]) + preset_packets(preset)
+            self._deliver(velocity_packets(ZERO) + packets)
+            lease.drive_gait = None
+            lease.drive_requested_at = 0
+            lease.autonomous = False
+            self.last_reason = "已发送正常/匍匐切换，设备未提供独立的匍匐反馈"
+            return packets
         require(lease.armed, "disarmed", "尚未启动零速保持", 409)
         if self.feedback is not None:
             require(name in LIVE_PRESETS, "preset", "当前实机未开放此预置指令", 403)
@@ -398,21 +461,7 @@ class Authority:
                 )
         self._reset_velocity()
         packets = preset_packets(preset)
-        if name in GAITS or name == GAIT_TOGGLE:
-            # The vendor's gait commands require movement mode outside AI.
-            packets = preset_packets(BY_NAME["移动模式"]) + packets
-            lease.drive_gait = GAITS.get(name)
-            lease.drive_requested_at = now if lease.drive_gait is not None else 0
-            if lease.autonomous and lease.drive_gait is not None:
-                packets += preset_packets(BY_NAME["自主模式"])
-            if name == GAIT_TOGGLE:
-                lease.autonomous = False
-            self.last_reason = (
-                "已发送正常/匍匐切换，设备未提供独立的匍匐反馈"
-                if name == GAIT_TOGGLE
-                else "已请求" + name + "，等待设备步态反馈"
-            )
-        elif name == "自主模式":
+        if name == "自主模式":
             lease.autonomous = True
             if self.feedback is not None:
                 lease.drive_gait = self.feedback.gait
@@ -420,14 +469,7 @@ class Authority:
             lease.autonomous = False
             lease.drive_requested_at = 0
         self._deliver(velocity_packets(ZERO) + packets)
-        self._log(
-            actor,
-            "preset",
-            "已发送，等待或查看设备反馈",
-            name=name,
-            code=hex(preset.code),
-            packets=[packet.hex() for packet in packets],
-        )
+        return packets
 
     def handle(self, actor, cmd):
         action = cmd.get("action")
@@ -524,32 +566,15 @@ class Authority:
                 "请确认启动控制",
                 409,
             )
-            require(
-                (self.feedback is None or self.next_beat)
-                and lease.transition is None
-                and self.velocity == ZERO
-                and self._feedback_ready(now)
-                and self._acquire_ready(now),
-                "feedback",
-                "等待机器人进入静止站立力控",
-                409,
-            )
-            self._reset_velocity()
-            lease.armed = True
-            self.next_beat = now + self.period
-            packets = (HEARTBEAT,) + velocity_packets(ZERO)
             if enable_drive:
-                packets += tuple(
-                    packet for name in DRIVE_PRESETS for packet in preset_packets(BY_NAME[name])
-                )
-                packets += velocity_packets(ZERO)
-            self._deliver(packets)
-            if enable_drive:
-                lease.autonomous = True
-                lease.drive_gait = GAITS["平地低速"]
-                lease.drive_requested_at = now
+                self._prepare_gait("平地低速", now, refresh_hold=True)
                 self.last_reason = "已请求低速移动，等待步态反馈"
             else:
+                self._require_drive_ready(now)
+                self._reset_velocity()
+                lease.armed = True
+                self.next_beat = now + self.period
+                self._deliver((HEARTBEAT,) + velocity_packets(ZERO))
                 self.last_reason = "已启动零速保持"
             self._log(actor, action, self.last_reason)
         elif action in ("velocity", "preset"):
@@ -560,7 +585,7 @@ class Authority:
                 require(
                     target == ZERO or self._velocity_ready(now),
                     "motion_mode",
-                    "请等待所选步态确认并切换到自主模式，或开启平地低速移动",
+                    "请在自主模式下等待设备确认所选步态",
                     409,
                 )
                 self.velocity_deadline = cmd["issued_ns"] + self.velocity_ns
