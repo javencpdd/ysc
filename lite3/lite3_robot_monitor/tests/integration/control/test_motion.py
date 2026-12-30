@@ -404,8 +404,8 @@ def test_finite_gesture_must_start_before_rest_counts_as_completion(tmp_path, na
         authority.close()
 
 
-@pytest.mark.parametrize("running", [False, True])
-def test_moonwalk_stop_requires_new_rest_feedback_and_sends_both_values_once(tmp_path, running):
+@pytest.mark.parametrize("running,final_pose", [(False, 6), (True, 6), (True, 8)])
+def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, running, final_pose):
     settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
     now = 1_000_000_000
     feedback = Feedback("loop")
@@ -438,12 +438,24 @@ def test_moonwalk_stop_requires_new_rest_feedback_and_sends_both_values_once(tmp
             feedback.update(snapshot(now, gait=12, action=0), now)
             authority.tick()
             assert authority.status(USER)["performing"] == "太空步"
+            now += 20_000_000
+            feedback.update(snapshot(now, pose=6, gait=0, action=1), now)
+            authority.tick()
+            settling = authority.status(USER)
+            assert settling["performing"] == "太空步" and not settling["locked"]
+            assert settling["owned"] and settling["heartbeat_active"] and not settling["velocity_ready"]
+            assert output.packets[2:] == [code + bytes(8), code + (1).to_bytes(4, "little") + bytes(4)]
         now += 20_000_000
-        feedback.update(snapshot(now, gait=0), now)
+        feedback.update(snapshot(now, pose=final_pose, gait=0), now)
         authority.tick()
         stopped = authority.status(USER)
-        assert stopped["performing"] is None and stopped["last_reason"] == "太空步已停止"
-        assert stopped["owned"] and stopped["heartbeat_active"] and not stopped["velocity_ready"]
+        assert stopped["performing"] is None and not stopped["velocity_ready"]
+        if final_pose == 8:
+            assert stopped["locked"] and not stopped["owned"]
+            assert output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
+        else:
+            assert stopped["last_reason"] == "太空步已停止"
+            assert stopped["owned"] and stopped["heartbeat_active"] and not stopped["locked"]
     finally:
         authority.close()
 

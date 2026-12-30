@@ -215,6 +215,14 @@ class Authority:
                 if feedback.motion in (0, gesture.motion):
                     pending.observed |= feedback.motion == gesture.motion
                     return None
+            # Firmware can report a regular gait before the last steps settle after stopping.
+            if (
+                pending.stop_requested_at is not None
+                and feedback.pose == gesture.pose
+                and feedback.gait in GAITS.values()
+                and feedback.motion == gesture.motion
+            ):
+                return None
         elif (feedback.pose, feedback.motion) == (gesture.pose, gesture.motion):
             pending.observed = True
             return None
