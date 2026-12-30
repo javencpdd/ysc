@@ -1,5 +1,7 @@
 # slam：激光惯性建图与地图转换
 
+> **最后更新**：2026-12-31（官方文档编译 / 真机复核）
+
 [返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/slam`。
 
 ## 1. 目录和全部包
@@ -87,4 +89,8 @@ ros2 launch faster_lio mapping_c16.launch.py
 
 地图交接链：lite3.pcd 供 hdl_localization 定位；lite3.pgm+lite3.yaml 供 Nav2 map_server 导航。PCD、PGM 必须属于同一地图坐标约定。
 
-当前 system/map 仅有 YAML，两个数据文件均缺失。system 的 start_slam.sh 依赖 gnome-terminal 打开多终端；保存脚本先删旧 pgm/yaml，存在失败后丢图风险，本次没有执行。保留旧地图后再人工确认保存，是后续维护事项而非本次已实施修改。
+**2026-12-31 真机复核**：`lite_cog_ros2/system/map/` 现有 `lite3.pcd`（864 MB）、`lite3.pgm`、`lite3.yaml`（相对路径 `lite3.pgm`）、`lite3_bad_backup.pcd` 与 `test/`；2026-09 审计时「仅有 YAML、缺 pgm/pcd」的状态已更新，见 [system.md](system.md) §3。system 的 start_slam.sh 依赖 gnome-terminal 打开多终端；保存脚本先删旧 pgm/yaml，存在失败后丢图风险，本次没有执行。保留旧地图后再人工确认保存，是后续维护事项而非本次已实施修改。
+
+## 5. 官方操作流程参照
+
+厂商《感知开发指南 V2.2.3》原文见 [`../../官方原文/感知开发指南-V2.2.3.md`](../../官方原文/感知开发指南-V2.2.3.md) §7~§8，操作摘要见 [ROS软件栈 §7](../../ROS软件栈.md)：启动雷达驱动 `~/lite_cog_ros2/system/scripts/lidar/start_{lslidar,livox,rslidar}.sh`、通信排查 `ping 192.168.1.201`、走图离墙 ≥ 0.5 m、GIMP 修 `.pgm`（黑障碍/白可通行/灰未知，File → Overwrite usr_map.pgm）、改名后同步 `.yaml` 与 `lite_localization.launch.py` 的 `lite3.yaml` / `lite3.pcd`。官方按镜像版本以 **v3.1.04** 为界区分 Faster-LIO 与 hdl_graph_slam（ROS1）；**真机 2026-12-31 核验镜像为 v3.3.0，走 Faster-LIO**。

@@ -1,5 +1,7 @@
 # 103 感知导航主机
 
+> **最后更新**：2026-12-31（官方文档编译 / 真机复核）
+
 本目录保存 `ysc-f20-103`（实际 hostname 为 `lite`）的 `/home/ysc` 审计报告。该机承担 ROS 感知、定位、建图、导航与传输侧职责；跨主机配置基线见 [`../README.md`](../README.md) 的「跨主机基线」。
 
 103 上建立的功能复现代码已单独整理为 `/home/jack/lite3Code`（[仓库](https://github.com/javencpdd/lite3Code)）。本目录是主机审计，不是该代码库的部署入口；YOLO、监控面板、SCAN-Planner 等模块的当前脚本请按 [目录分工](../../../README.md)定位。
@@ -13,6 +15,30 @@
 | [`无头化与远程运维.md`](无头化与远程运维.md) | 被控端纯终端 + 控制端 Foxglove 的改造清单与命令流程 | 部署巡检/远程可视化前读 |
 | [`概览与环境/`](概览与环境/README.md) | 总体职责、ROS 环境、网络与服务切换 | 首次了解主机或切换 ROS 版本前阅读。 |
 | [`第三方依赖与构建产物/`](第三方依赖与构建产物/README.md) | SDK、上游组件、构建与运行时目录边界 | 升级、构建或清理依赖前阅读。 |
+
+官方《感知开发指南 V2.2.3》及探索版/总览原文归档在本目录 [`官方原文/`](官方原文/)，其要点已并入本目录各专题（见下表），不另设编译目录。
+
+## 官方基线与真机现状（2026-12-31 真机核验）
+
+| 维度 | 官方基线（专业版/激光版） | 真机现状 | 采信 |
+| --- | --- | --- | --- |
+| 感知主机 | Jetson Xavier NX | Ubuntu 20.04.6 aarch64 / L4T R35.4.1，`eth0` .103，hostname `lite` | 一致 |
+| 登录 | `ysc` / 密码半角单引号 `'`，NoMachine `192.168.1.103` | 密码确为 `'`；`nomachine 8.13.1-2` 已装；`/usr/NX/var/db/limits/` 不存在 | 详见 [无头化与远程运维](无头化与远程运维.md) |
+| 镜像/ROS | `~/Desktop/version_log.txt`；V3.2.1 起双栈；建图按 v3.1.04 分界 | **v3.3.0（2026.5.9，MID360→MID360s）**；当前 **ROS1 Noetic**，`transfer.service` active | 建图走 Faster-LIO（[ROS软件栈](ROS软件栈.md)） |
+| 深度相机 | D435i；librealsense 2.50.0、固件 05.13.00.50 | 实测 D435I / **05.13.00.50** / `/usr/local/lib/librealsense2.so.2.50.0` | 一致（[driver.md](lite_cog_ros2/子目录/driver.md)） |
+| 地图 | `system/map/lite3.{yaml,pgm,pcd}` | `lite_cog_ros2/system/map/` 齐全（pcd 864 MB），`lite3.yaml` 为相对路径 `lite3.pgm`、origin `[-3.55,-7.05,0]`；`lite_cog/system/map/` 空 | 现状（[system.md](lite_cog_ros2/子目录/system.md)） |
+| 雷达 | `ping 192.168.1.201` | C16 `device_ip: 192.168.1.201`（MSOP 2368/DIFOP 2369） | 一致 |
+
+**官方原文自身矛盾（真机已核实，照抄会踩坑）**：
+
+| # | 矛盾 | 采信 |
+| --- | --- | --- |
+| C1 | §5.1 称 `/leg_odom` 为 `nav_msgs::Odometry` | 源码 ROS1/ROS2 均为 `PoseWithCovarianceStamped`；`/leg_odom2` 才是 `Odometry` |
+| C2 | §4.5 混用 `lite_cog_ros2/driver` 与 `drivers` | 两栈目录名本就不同：ROS1 `lite_cog/drivers`（复）、ROS2 `lite_cog_ros2/driver`（单） |
+| C3 | §7.3 让「参考 7.1.2」启动雷达 | 实为 7.1.3 第 1 步（交叉引用笔误） |
+| C4 | §8.2.2 写 `pipeline/src/pipeline/data` 与 `src /data` | 真机只有 `lite_cog_ros2/pipeline/src/data`（空） |
+| C5 | §6.1 称按「角度、距离」调速 | 源码为目标框图像启发式 + PD（`top*5-last*0.2`），非深度测距 |
+| C6 | 感知 §1/§4 机型 | 探索版 AGX Orin + Humble + FAST-LIVO2 非本机机型（见 [官方原文](官方原文/探索版教育科研套件安装说明书.md)） |
 
 SSH 别名有两个候选：`ysc-f20-103` 与 `lite3-f20-1-103`。实际连接前核对
 [SSH 技能配置](../../../tools/lite3-robot-ssh/config/hosts.conf) 与 `ssh -G` 解析结果。

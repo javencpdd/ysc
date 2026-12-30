@@ -1,5 +1,7 @@
 # system：启动脚本与地图约定
 
+> **最后更新**：2026-12-31（官方文档编译 / 真机复核）
+
 [返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/system`。
 
 ## 1. 定位与结构
@@ -38,13 +40,9 @@ system/
 
 ## 3. 地图参数与保存
 
-当前 lite3.yaml：
+> **2026-12-31 真机复核**：`lite_cog_ros2/system/map/` 现有 `lite3.pcd`（864 MB，12-14 22:40）、`lite3.pgm`、`lite3.yaml`、`lite3_bad_backup.pcd` 与 `test/`；`lite3.yaml` 已更新为 `image: "lite3.pgm"`（相对路径）、`resolution: 0.05`、`origin: [-3.55, -7.05, 0]`、`negate: 0`、`occupied_thresh: 0.65`、`free_thresh: 0.196`、`mode: trinary`。下文 2026-09 审计口径（缺图、绝对路径、origin [-37.7,-4.1,0]）已过时，保留作历史参考。
 
-- image 为绝对路径 `/home/ysc/lite_cog_ros2/system/map/lite3.pgm`；
-- resolution=0.05，origin=[-37.7,-4.1,0]，negate=0；
-- 保存脚本使用 /projected_map，格式 pgm，模式 trinary，free_thresh=0.25、occupied_thresh=0.65。
-
-实际目录中未见 lite3.pgm 和 lite3.pcd。仅有 YAML 元数据不足以启动默认地图链。复制到其他路径或主机后，也必须检查 YAML 内 image 的绝对路径。
+（2026-09 审计历史口径：image 为绝对路径 `/home/ysc/lite_cog_ros2/system/map/lite3.pgm`、origin=[-37.7,-4.1,0]、free_thresh=0.25，目录中未见 pgm/pcd；2026-12-31 复核时上述均已更新，见上。）复制到其他路径或主机后，也必须检查 YAML 内 image 的路径（现为相对路径时按 yaml 所在目录解析）。
 
 save_map.sh 调用 `/map_saver_server/save_map`，类型 nav2_msgs/srv/SaveMap；服务由 pcd2grid 启动的 Nav2 进程提供。脚本本身不是服务端。它在调用服务前移除旧 PGM/YAML，保存超时或服务缺失可能导致旧图丢失。
 
@@ -55,3 +53,7 @@ save_map.sh 调用 `/map_saver_server/save_map`，类型 nav2_msgs/srv/SaveMap�
 建议顺序：确认 Foxy 环境与 RMW → 选择传感器驱动 → 确认 transfer 状态输入 → 按目的选择建图或定位导航 → 最后选择控制源/VOA。具体步骤受硬件状态和安全条件约束，不是本次已通过的启动测试。
 
 这里没有声明或安装 systemd unit；不能因脚本存在就推断同名服务存在。Jetson2App 代码另调用 realsense_ros2.service、voa_ros2.service，需去 systemd 配置中单独核验，不能把 system/scripts 当成 unit 的等价物。
+
+## 5. 官方操作基线对照
+
+[感知开发指南 V2.2.3](../../官方原文/感知开发指南-V2.2.3.md) §8 与本节脚本入口一致：`system/scripts/lidar/start_{lslidar,livox,rslidar}.sh` 启动雷达（失败时 `ping 192.168.1.201` 检查通信）、`system/scripts/slam/start_slam.sh` 建图（输入 1 转栅格、输入 2 保存）、`system/scripts/nav/start_nav.sh` 定位导航、Rviz 用 "2D Pose Estimate" / "2D Nav Goal" 初始化与给目标点。官方另列 systemd 服务 `transfer_ros2` 与 `realsense_ros2`，与本节 shell 脚本是两套入口；本机服务状态见[总体分析](../../概览与环境/总体分析.md) §2。

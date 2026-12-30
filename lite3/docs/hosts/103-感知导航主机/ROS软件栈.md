@@ -1,7 +1,8 @@
 # ROS 双栈：Noetic（1）与 Foxy（2）对照
 
-> 103 上**两套栈并行**，`~/.bashrc` 默认 source Foxy。合并自原 `ROS1软件栈/` 4 篇 + `ROS2软件栈/` 3 篇。
-> 数据来源：103 实测（2026-09）。切换前先确认当前 shell 是哪个栈。
+> 103 上**两套栈并行**。合并自原 `ROS1软件栈/` 4 篇 + `ROS2软件栈/` 3 篇。
+> 数据来源：103 实测（2026-09）；**最后更新：2026-12-31（SSH 真机复核）**。
+> ⚠️ **现状变更**：2026-12-31 真机 `.ros_version.sh` 已切为 `source /opt/ros/noetic/setup.bash`（**ROS1**），`transfer.service` enabled+active、`transfer_ros2` disabled+inactive，实际运行 `roslaunch message_transformer message_transformer.launch`。下文"`~/.bashrc` 默认 source Foxy""transfer_ros2 active"为 2026-09 口径，当前以 ROS1 为准；切换姿势见 §6，真机核验见 [103 README 官方基线表](README.md)。
 
 ## 0. 一句话
 
@@ -89,3 +90,17 @@ export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=0
 ```
 
 > 切之前先 `ros2 topic list` / `rostopic list` 确认真没串味；跑 ROS 1 时**先停 `transfer_ros2.service`**。
+
+## 7. 官方基线：版本、建图与导航（感知开发指南 §3/§7/§8 摘要）
+
+原文见 [`官方原文/感知开发指南-V2.2.3.md`](官方原文/感知开发指南-V2.2.3.md)。**真机核验（2026-12-31）**：镜像 `~/Desktop/version_log.txt` 最新 **v3.3.0（2026.5.9，MID360→MID360s）**，当前 **ROS1 Noetic**，`lite_cog/system/map/` 为空、地图在 `lite_cog_ros2/system/map/`（pcd 864 MB + pgm + yaml，yaml 为相对路径 `lite3.pgm`）。
+
+- **版本与切换**：镜像 V3.2.1 起双栈；`sudo /home/ysc/scripts/{print_ros_version.sh, switch_ros_version.sh ros1|ros2}`；切换后重启，两栈互斥（本页 §6）。
+- **建图方案分界 v3.1.04**：≥ 用 **Faster-LIO**（`faster-lio` → `pcd_2_gridmap`/`pcd2grid` → `map_server`）；< 用 `hdl_graph_slam`（`octomap` 转栅格）。真机 v3.3.0 → 走 Faster-LIO。
+- **雷达驱动**：`system/scripts/lidar/start_{lslidar,livox,rslidar}.sh`；失败先 `ping 192.168.1.201`（真机 C16 `device_ip: 192.168.1.201`）。
+- **建图操作**：遥控缓慢转向、离墙 ≥ 0.5 m；`start_slam.sh`（`gnome-terminal` 多终端：建图 / gridmap / save_map）→ `Ctrl+C` 存 `.pcd` → gridmap 终端输入 `1` 转栅格 → save_map 输入 `2` 保存。修图用 `gimp`：黑=障碍、白=可通行、灰=未知，**File → Overwrite usr_map.pgm**；改名后同步 `.yaml` 与 launch（ROS1 `local_rslidar_imu.launch` 的 `map_name`；ROS2 `lite_localization.launch.py` 的 `lite3.yaml`/`lite3.pcd`）。
+- **定位导航**：`system/scripts/nav/start_nav.sh` → `hdl_localization`；Rviz "2D Pose Estimate"（成功打印 `initial pose received!!`）→ "2D Nav Goal" → APP 自主模式+起立；只有达到一定高度的物体才计为障碍物。
+- **多目标点导航**：pipeline 录点（ROS1 `pipeline_tracking/tools/location_record.py`；ROS2 `LocationRecorder.py`/`LocationRecorder_EN.py`）+ `Task.py`。**真机航点目录为 `lite_cog_ros2/pipeline/src/data`（空）**，官方原文的 `pipeline/src/pipeline/data` 不存在。
+- **导航参数**：ROS1 `nav/src/navigation/config/` 6 个 yaml（common/global/local costmap、global_planner、teb、move_base）；ROS2 `nav/src/dr_nav2/config/lite_nav2.yaml`。
+
+> ⚠️ 官方笔误（真机已核实）：§5.1 把 `/leg_odom` 写成 `nav_msgs::Odometry`（实为 `PoseWithCovarianceStamped`，`/leg_odom2` 才是 Odometry）；§4.5 混用 `lite_cog_ros2/driver`/`drivers`（两栈目录名本就不同：ROS1 `drivers`、ROS2 `driver`）；§7.3 让「参考 7.1.2」启动雷达（实为 7.1.3）；§6.1 称跟随按距离调速（实为图像启发式 + PD）。详见 [103 README](README.md) 矛盾表。

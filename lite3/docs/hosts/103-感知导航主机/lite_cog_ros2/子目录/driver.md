@@ -1,5 +1,7 @@
 # driver：传感器与硬件 SDK
 
+> **最后更新**：2026-12-31（官方文档编译 / 真机复核）
+
 [返回总览](../README.md)。远端根目录：`/home/ysc/lite_cog_ros2/driver`。
 
 ## 1. 用途、结构与包
@@ -64,6 +66,7 @@ RealSenseNodeFactory 选择设备并创建处理节点；BaseRealSenseNode 配�
 - Topic 随 namespace、流开关和 filters 变化。常见相对输出有 color/image_raw、depth/image_rect_raw、各流 camera_info、depth/color/points（PointCloud2）、gyro/sample、accel/sample、metadata、extrinsics；不能把全部接口当作默认都开启。
 - 服务：相对 `enable`（std_srvs/SetBool，切换传感器）、`device_info`（realsense2_camera_msgs/DeviceInfo）。
 - `config/d435i.yaml`：彩色 640×480@30，深度 1280×720@30，启用 accel/gyro/infra，enable_pointcloud=false、filters 为空。该文件是否载入须以 launch 为准；存在 YAML 不代表自动生效。
+- 官方基线（[感知开发指南 V2.2.3](../../官方原文/感知开发指南-V2.2.3.md) §4）：相机型号 **Intel RealSense D435i**，`realsense-ros` 依赖 **librealsense v2.50.0** 与固件 **05.13.00.50**（用 `realsense-viewer` 的 Info 页核对；**2026-12-31 真机实测 D435I / 05.13.00.50 / `librealsense2.so.2.50.0` 一致**）。官方另提供 systemd 入口 `sudo systemctl {start,stop,status} realsense_ros2`（ROS1 服务名为 `realsense`），与本节 `system/scripts/depth_camera/realsense/start_realsense.sh` 非同一入口。官方 §4.5 在 `driver/realsense_ws` 与 `drivers` 间混用——两栈目录名本就不同：ROS1 `lite_cog/drivers/realsense_ws`（复）、ROS2 `lite_cog_ros2/driver/realsense_ws`（单），见 [103 README 矛盾表](../../README.md) C2。
 - 补充复核：`launch/dr_camera_launch.py` 已补齐为 12847 字节，SHA-256 为 `08dcb8617499d00e5682fa7ffd8cd6b0ddbc6a9f5f8fdc341ff0e46e93efb9f7`，原“空文件”缺项已解除。安装侧链接解析到同一源码文件，不需为复制此 launch 单独重新构建；但这不证明驱动二进制与 C++ 源码同步。
 
 ### 4.1 定制 launch 的实际行为

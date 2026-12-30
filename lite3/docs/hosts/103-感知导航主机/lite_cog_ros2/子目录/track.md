@@ -1,5 +1,7 @@
 # track：视频人体跟踪与跟随控制
 
+> **最后更新**：2026-12-31（官方文档编译 / 真机复核）
+
 [返回总览](../README.md)。远端路径：`/home/ysc/lite_cog_ros2/track`。
 
 ## 1. 结构与依赖
@@ -52,4 +54,10 @@ model/export_engine.sh 使用 `yolo export model=yolov8n.pt format=engine half=T
 - 初次 GetFrame 可能发生在帧缓存初始化之前；空 sample 和阻塞拉帧/线程停止路径需测试。
 - track 与 Nav2 都能发布 /cmd_vel，代码中没有全局仲裁；避免无控制权约定地同时运行。
 - 即使接入 VOA，transfer 仍收原始速度，不能假定跟随输出强制经过避障。
+
+## 6. 官方说明与差异
+
+[感知开发指南 V2.2.3](../../官方原文/感知开发指南-V2.2.3.md) §6：DeepStream 硬解码 720p H.264 RTSP 流 + TensorRT 加速 YOLOv8，官方标称**识别约 20 fps、追踪约 10 fps**，功能初始化约 **40 s**；距离三态为 Too close（停）/ Close（调速接近）/ Far（最大速度跟随）；`kUseRos1Transfer=True` 走 ROS1、False 走 ROS2（真机 ROS1 副本为 True、ROS2 副本为 False，一致）。官方运行入口 `cd /home/ysc/lite_cog{,_ros2}/track/src && python3 run_tracker.py`。
+
+> ⚠️ 矛盾标注：官方 §6.1 称按「人狗方位与距离」调速，本机源码则是基于目标框图像位置启发式与 PD 项，**并非深度测距恒距跟随**；且目标丢失分支只绘制零速未显式发布零 Twist。详见[103 README 矛盾表](../../README.md) C5。
 
