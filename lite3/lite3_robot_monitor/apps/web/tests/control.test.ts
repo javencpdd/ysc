@@ -304,7 +304,7 @@ describe('tab ownership (in-memory requests only)', () => {
     http.mockImplementation(async (path) => {
       if (path === '/control/presets') return [lowGait]
       if (path === '/control/acquire') return { ...status(true), generation: 'A' }
-      if (path === '/control/preset') return { ...status(true, true), velocity_ready: false }
+      if (path === '/control/preset') return { ...status(true, true), gait: '平地低速', velocity_ready: false }
       if (path === '/control/release') released = true
       if (released) return { ...status(), last_reason: '已释放' }
       return status(path !== '/control/status', path === '/control/renew')
@@ -323,6 +323,7 @@ describe('tab ownership (in-memory requests only)', () => {
       '控制权',
     ])
     expect(wrapper.get('.control-readings').text()).toContain('未分配')
+    expect(wrapper.get('.control-readings').text()).not.toContain('正常/匍匐未区分')
     expect(button('按住发送')?.attributes('disabled')).toBeDefined()
     expect(button('开启低速移动')).toBeUndefined()
     expect(button('平地低速')?.attributes('disabled')).toBeDefined()
@@ -338,6 +339,7 @@ describe('tab ownership (in-memory requests only)', () => {
     await button('确认发送')?.trigger('click')
     await flushPromises()
     expect(calls('preset')[0][2]).toMatchObject({ name: '平地低速', confirm: true, generation: 'A' })
+    expect(wrapper.get('.control-readings').text()).toContain('正常/匍匐未区分')
     expect(button('按住发送')?.attributes('disabled')).toBeDefined()
     await vi.advanceTimersByTimeAsync(1100)
     expect(button('按住发送')?.attributes('disabled')).toBeUndefined()

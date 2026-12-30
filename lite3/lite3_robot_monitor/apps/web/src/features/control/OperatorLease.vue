@@ -184,7 +184,10 @@ function stop(action: 'stop' | 'estop') {
         </div>
         <div>
           <dt><Footprints :size="17" aria-hidden="true" />设备步态</dt>
-          <dd>{{ state.gait ?? '等待反馈' }}</dd>
+          <dd>
+            <span>{{ state.gait ?? '等待反馈' }}</span>
+            <small v-if="state.gait === '平地低速'">正常/匍匐未区分</small>
+          </dd>
         </div>
         <div :class="{ sending: state.heartbeat_active }">
           <dt><HeartPulse :size="17" aria-hidden="true" />心跳状态</dt>
@@ -333,7 +336,9 @@ function stop(action: 'stop' | 'estop') {
         @cancel="pending = undefined"
         @confirm="submitConfirmation"
       />
-      <p v-else class="small muted">站稳后选择步态并确认，收到设备回报后可使用下方摇杆。</p>
+      <p v-else class="small muted">
+        站稳后选择步态并确认，收到设备回报后可使用下方摇杆。「正常/匍匐」只确认切换指令已发送。
+      </p>
     </div>
   </section>
   <section v-if="canOperate" class="panel">

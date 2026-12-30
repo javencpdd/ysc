@@ -92,7 +92,10 @@ describe('telemetry generations and measurements', () => {
     }
   })
   it('distinguishes a zero battery, false flags and reserved codes from missing data', async () => {
-    snapshot.value = example()
+    const s = example()
+    s.fields.gait_state.value = '平地低速'
+    s.fields.gait_state_code.value = 0
+    snapshot.value = s
     link.value = 'up'
     const wrapper = mount(RobotStatus, { global: components })
     expect(wrapper.get('.stat-value.wide').text()).toContain('关节未回零')
@@ -100,14 +103,15 @@ describe('telemetry generations and measurements', () => {
     expect(wrapper.text()).toContain('需调整')
     expect(wrapper.text()).toContain('未完成')
     expect(wrapper.text()).toContain('0.00 m / —')
+    expect(wrapper.text()).toContain('正常/匍匐未区分')
     expect(wrapper.text()).not.toMatch(/充电|故障|112|任务/)
-    const s = example()
     snapshot.value = { ...s, fields: aged(s.fields, 3000) }
     publishers.value = { ros2: { enabled: false, state: 'off' } } as Publishers
     user.value = { role: 'viewer' } as User
     await nextTick()
     expect(wrapper.text()).toContain('联系运维人员')
     expect(wrapper.text()).not.toContain('关节未回零')
+    expect(wrapper.text()).not.toContain('正常/匍匐未区分')
     expect(wrapper.find('.battery').exists()).toBe(false)
     expect(wrapper.find('a').exists()).toBe(false)
     user.value = { role: 'ops' } as User

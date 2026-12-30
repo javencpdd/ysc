@@ -10,6 +10,7 @@ import { canManage } from '@/app/session'
 
 const route = useRoute()
 const status = computed(() => fields.value?.basic_state)
+const gait = computed(() => fields.value?.gait_state)
 const battery = computed(() => fields.value?.battery.value)
 const pub = computed(() =>
   active.value === 'ros1' || active.value === 'ros2' ? publishers.value?.[active.value] : null,
@@ -89,7 +90,8 @@ const markers = computed(() => {
       </article>
       <article>
         <div class="stat-label"><Footprints />当前步态</div>
-        <div class="stat-value">{{ fields?.gait_state.value ?? '—' }}</div>
+        <div class="stat-value">{{ gait?.value ?? '—' }}</div>
+        <small v-if="gait?.quality === 'fresh' && gait.value === '平地低速'">正常/匍匐未区分</small>
         <small>AI 步态　{{ fields?.policy_state.value ?? '—' }}</small>
       </article>
       <article>
