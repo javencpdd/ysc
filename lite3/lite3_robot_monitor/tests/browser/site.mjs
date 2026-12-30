@@ -8,12 +8,19 @@ const { base, browser, credentials, probe } = await device(true)
 const errors = []
 
 async function verifyRole(role, width) {
-  const ctx = await browser.newContext({ viewport: { width, height: 880 }, locale: 'zh-CN' })
+  const ctx = await browser.newContext({
+    viewport: { width, height: 880 },
+    locale: 'zh-CN',
+  })
   try {
     const { identity, api } = await probe(ctx)
     assert.equal(identity.build, build)
     const page = await ctx.newPage()
     page.setDefaultTimeout(16000)
+    await page.route('**/api/v2/clock/sync', (route) => {
+      errors.push('unexpected clock adjustment')
+      return route.abort()
+    })
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('request', (request) => {
       if (request.method() === 'POST' && request.url().includes('/video/sessions'))
@@ -59,6 +66,18 @@ async function verifyRole(role, width) {
     await toggle('ROS2').waitFor()
     await waitForSource('ros2')
     await metrics()
+    if (process.env.EXPECT_CLOCK === '1') {
+      const panel = page.locator('[data-panel=clock]')
+      await panel.getByText('局域网已同步', { exact: true }).waitFor()
+      const sync = panel.getByRole('button', { name: '同步电脑时间' })
+      if (role === 'ops') {
+        await sync.click()
+        await panel.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+      } else {
+        assert.equal(await sync.count(), 0)
+      }
+      console.log('PASS', role, 'LAN clock, no time write')
+    }
     for (const version of ['ROS1', 'ROS2']) {
       assert.equal(await toggle(version).getAttribute('aria-checked'), 'false')
       assert.equal(await toggle(version).isDisabled(), role !== 'ops')
@@ -76,7 +95,14 @@ async function verifyRole(role, width) {
         await page.locator('.battery').waitFor({ state: 'detached' })
         await toggle('ROS2').click()
         await page.locator('.battery').waitFor()
-        await page.getByRole('button', { name: '查看状态来源' }).click()
+        // The preview is below the fold. Finish scrolling before opening a tooltip
+        // that deliberately dismisses itself on scroll.
+        const origin = page.getByRole('button', { name: '查看状态来源' })
+        await origin.scrollIntoViewIfNeeded()
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        )
+        await origin.click()
         const detail = page.getByRole('tooltip')
         await detail.waitFor()
         assert.match(await detail.innerText(), /\/lite3\/robot_status/)

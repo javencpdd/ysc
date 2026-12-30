@@ -14,7 +14,8 @@ from lite3_contracts.errors import Problem, require
 from lite3_ipc.framing import decode
 from .auth import Sessions, accounts_from, same_origin
 from .clients import Services
-from .routes import control, health, publishers, session, sources, state, video
+from .clock import Clock
+from .routes import clock, control, health, publishers, session, sources, state, video
 from .ws.snapshot_writer import Hub
 from .redirect import http_redirect
 
@@ -60,6 +61,7 @@ def create_app(rt=None, accounts=None, services=None, web=None, redirect=False):
     )
     app.state.cfg, app.state.rt = cfg, rt
     app.state.build = read_json(manifest)["build_id"] if manifest.is_file() else "dev"
+    app.state.clock = Clock(rt)
     app.state.sessions = Sessions(accounts, cfg)
     app.state.services = services or Services(rt)
     app.state.hub = Hub(app.state.services.snapshots, rt.load("state")["push_hz"], cfg["websocket_timeout"])
@@ -116,7 +118,7 @@ def create_app(rt=None, accounts=None, services=None, web=None, redirect=False):
         )
         return response
 
-    for module in (session, health, state, sources, publishers, control, video):
+    for module in (session, health, state, sources, publishers, control, video, clock):
         app.include_router(module.router, prefix="/api/v2")
     state.connect(app)
     video.connect(app)

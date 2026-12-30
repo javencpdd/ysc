@@ -1,0 +1,24 @@
+[Unit]
+Description=Lite3 signed console time requests from the paired 103
+Wants=network-online.target
+After=network-online.target lite3-clock-apply.socket
+Requires=lite3-clock-apply.socket
+StartLimitIntervalSec=0
+[Service]
+User=lite3-clock
+Group=lite3-clock
+ExecStart=/usr/bin/python3 -EsB /opt/lite3-clock/server.py
+Restart=on-failure
+RestartSec=8
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+[Install]
+WantedBy=multi-user.target

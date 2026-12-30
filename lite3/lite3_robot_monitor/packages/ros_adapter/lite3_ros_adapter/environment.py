@@ -9,6 +9,7 @@ import signal
 from urllib.parse import urlsplit
 import xmlrpc.client
 
+from lite3_contracts.config import defaults_dir
 from lite3_contracts.errors import Problem
 
 DISTROS = {"ros1": "noetic", "ros2": "foxy"}
@@ -91,7 +92,7 @@ def options(runtime, version):
             and env.get("ROS_LOCALHOST_ONLY", "0") == "0"
             and env.get("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp").startswith("rmw_fastrtps_")
         ):
-            profile = runtime.root / "defaults" / "fastdds-udp.xml"
+            profile = defaults_dir(runtime.root) / "fastdds-udp.xml"
             if not profile.is_file():
                 raise Problem("environment", "缺少 ROS2 传输配置")
             env["FASTRTPS_DEFAULT_PROFILES_FILE"] = str(profile)

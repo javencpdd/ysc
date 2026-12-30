@@ -47,7 +47,10 @@ async function connect(role, width = 1440, height = 960, slow = false) {
 async function check(p, name) {
   await p.evaluate(() => document.fonts.ready)
   await sleep(240)
-  const box = await p.evaluate(() => ({ page: document.documentElement.scrollWidth, window: innerWidth }))
+  const box = await p.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    window: innerWidth,
+  }))
   assert(box.page <= box.window + 1, name + ' overflow ' + JSON.stringify(box))
   await p.screenshot({ path: folder + '/' + name + '.png', fullPage: true })
 }
@@ -69,6 +72,54 @@ try {
   if ((await toggle('ROS2').getAttribute('aria-checked')) !== 'true') await toggle('ROS2').click()
   await page.getByText('通用越障', { exact: true }).waitFor()
   await check(page, 'console-ros2')
+  const panel = page.locator('[data-panel=clock]')
+  const sync = panel.getByRole('button', { name: '同步电脑时间' })
+  await panel.getByText('该设备未安装对时组件').waitFor()
+  assert(await sync.isDisabled())
+  let applied = null
+  let writes = 0
+  await page.route('**/api/v2/clock**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'POST') {
+      assert.equal(new URL(req.url()).pathname, '/api/v2/clock/sync')
+      const { epoch_ms, confirmed, ticket } = req.postDataJSON()
+      assert.equal(confirmed, true)
+      assert.equal(ticket, 'a'.repeat(32))
+      assert(Math.abs(epoch_ms - Date.now()) < 2000)
+      writes++
+      applied = epoch_ms
+      return route.fulfill({
+        json: { applied_ms: applied, rtc_written: true },
+      })
+    }
+    const t = Date.now() + (applied ? 0 : 8100)
+    return route.fulfill({
+      json: {
+        monitor_ms: t,
+        master_ms: t,
+        master_ip: '192.168.1.120',
+        source: '192.168.1.120',
+        last_ntp_ms: t - 5000,
+        last_manual_ms: applied,
+        rtc_written: applied ? true : null,
+        paired: true,
+        synchronized: true,
+        ticket: 'a'.repeat(32),
+        detail: '局域网已同步',
+      },
+    })
+  })
+  await panel.getByRole('button', { name: '刷新对时状态' }).click()
+  await sync.click()
+  await check(page, 'clock-confirm')
+  await panel.getByRole('button', { name: '取消' }).click()
+  assert.equal(writes, 0)
+  await sync.click()
+  await panel.getByRole('button', { name: '确认校时' }).click()
+  await panel.getByText('120 与 103 已跟随本机时间。').waitFor()
+  assert.equal(writes, 1)
+  await check(page, 'clock-synced')
+  await page.unroute('**/api/v2/clock**')
   await page.getByRole('navigation').getByText('诊断').click()
   await page.getByText('输入话题与报文', { exact: true }).waitFor()
   await check(page, 'diagnostics')
@@ -122,7 +173,9 @@ try {
   await controller.getByText('视频已关闭', { exact: true }).waitFor()
   await sleep(200)
   const s = await controller.evaluate(() =>
-    fetch('/api/v2/control/status', { headers: { 'X-Lite3-Tab': 'test-status' } }).then((r) => r.json()),
+    fetch('/api/v2/control/status', {
+      headers: { 'X-Lite3-Tab': 'test-status' },
+    }).then((r) => r.json()),
   )
   assert.equal(s.held, false)
   assert.equal(s.armed, false)
@@ -150,7 +203,9 @@ try {
   assert(last.every(([, epoch, source]) => source === 'sniff' && epoch === last[0][1]))
   assert(rates[3] >= 3 && Math.min(...rates.slice(0, 3)) > rates[3] * 2.5, JSON.stringify(rates))
   const diag = await page.evaluate(() =>
-    fetch('/api/v2/diagnostics', { headers: { 'X-Lite3-Tab': 'ops-browser' } }).then((r) => r.json()),
+    fetch('/api/v2/diagnostics', {
+      headers: { 'X-Lite3-Tab': 'ops-browser' },
+    }).then((r) => r.json()),
   )
   assert.equal(diag.gateway.viewers, 4)
   assert.equal(diag.gateway.queues.filter((q) => q.replaced > 3).length, 1)

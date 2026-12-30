@@ -1,0 +1,11 @@
+[Unit]
+Description=Lite3 local clock adjustment socket
+[Socket]
+ListenStream=/run/lite3-clock-apply.sock
+SocketUser=root
+SocketGroup=lite3-clock
+SocketMode=0660
+Accept=yes
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

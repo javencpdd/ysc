@@ -9,6 +9,7 @@
 | R01 至 R03 | [发布与切换](integration/ros/) 及 [隔离 ROS 图](hardware/isolated_ros.py)。外部节点逐字段比较 7 个话题。实际设备另用[只读订阅器](hardware/live_consumer.py) |
 | W01 | `tests/browser/run.sh` 启动独立模拟器。确认三种角色、四个窗口、慢连接、路由和移动端布局，报告保存在 `out/reports/browser/` |
 | V01 | `services/video/tests/`、[视频测量](performance/video/) 和 [模拟续租](performance/video/lease_lab.py) |
+| 内部授时与校准 | [配对、时间回执与新机安装](integration/deployment/test_clock.py)。回环 TCP 和真实网关调用使用模拟改时函数，验证权限、预览失效、联锁、重复提交、时间来源和恢复。浏览器模拟确认与取消，不操作系统时钟 |
 | D01 | [安装与切换](integration/deployment/)。临时安装树、故障恢复、完整性、TLS 登录、WSS 与 systemd 模板。`python3 -B -m tools.dev.verify_bundle "$BUILD"` 在临时目录试装实际制品 |
 
 ## 隔离验证
@@ -21,7 +22,7 @@
 
 - `python3 -B tests/hardware/console_check.py idle --build "$BUILD"` 只验证冷启动状态。`sources` 检查四种选源模式。`ros2` 与 `dual` 在 `--hold` 指定的秒数内临时开启对应发布器。用[订阅脚本](hardware/live_consumer.py)在 103 的对应干净 ROS 环境中验收，测试结束恢复双关闭和 ROS2 优先。
 - `fallback` 与 `restart` 仅配合单元维护演练。前者在脚本提示后停、启两座 V2 桥，后者依次重启 V2 网关与发布管理服务。测试脚本不代替管理员操作 systemd。不要停止厂商服务。若测量异常中断，确认版本后用 `restore` 恢复交付状态，再执行 `idle`。
-- `BUILD="$BUILD" node tests/browser/site.mjs --production` 在真实网页上验证三种账号，临时切换手动旁路与 ROS2 发布器。禁止运动写请求，不打开视频。
+- `BUILD="$BUILD" node tests/browser/site.mjs --production` 在真实网页上验证三种账号，临时切换手动旁路与 ROS2 发布器。禁止运动和校时写请求，不打开视频。已部署对时服务的本站可加前缀 `EXPECT_CLOCK=1`，检查实际来源、运维账号预览及取消、只读角色不可校准。
 - `python3 -B -m tests.performance.telemetry idle --build "$BUILD" --clients 4` 记录网关发送耗时、队列深度、跳帧与客户端间隔。人数可用 0、1、4，场景可改为 `ros2`、`dual`、`sniff` 和 `fallback`。现场测试按场景互斥运行，避免混入其他窗口。
 - 将每个场景的输出单独保存到 `tele-*.jsonl`。按下文的方式同步采集 103 八个服务的进程计数，建议每秒采样一次，服务重启后重新读取 PID。执行 `python3 -B -m tests.performance.telemetry_report --host host103*.jsonl --output telemetry.csv tele-*.jsonl` 汇总同一版本的通过场次。双桥停机期间不计算桥进程负载。没有观众时，时延栏留空。
 - `ITERATIONS=50 node tests/performance/video/lifecycle.mjs --production --switch --multi --leave` 覆盖正常关闭、维持同一媒体连接换档、多人、拒绝超额、切页、刷新、隐藏和丢失续期。`node tests/performance/video/loss.mjs --production` 仅对其中一个 Chrome 实例施加 WebRTC 丢包，必须观察到实际丢包和正常端稳定解码。

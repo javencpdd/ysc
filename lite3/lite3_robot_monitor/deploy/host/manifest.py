@@ -29,6 +29,7 @@ ROS_RUNTIME = (
 )
 FORBIDDEN = {
     "accounts.json",
+    "clock.key",
     "tls.key",
     "tls.crt",
     "interlock.json",

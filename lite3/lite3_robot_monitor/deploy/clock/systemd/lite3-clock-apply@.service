@@ -1,0 +1,25 @@
+[Unit]
+Description=Set the Lite3 master clock from a validated local request
+[Service]
+Type=exec
+User=root
+Group=lite3-clock
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/bin/python3 -EsB /opt/lite3-clock/apply_time.py
+RuntimeMaxSec=5
+UMask=0027
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/lite3-clock
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_SYS_TIME
+DevicePolicy=closed
+DeviceAllow=/dev/rtc0 rw
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

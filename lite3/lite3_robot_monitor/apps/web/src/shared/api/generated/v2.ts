@@ -330,10 +330,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/clock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clock Status */
+        get: operations["clock_status_api_v2_clock_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/clock/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synchronize */
+        post: operations["synchronize_api_v2_clock_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Adjustment */
+        Adjustment: {
+            /** Epoch Ms */
+            epoch_ms: number;
+            /** Ticket */
+            ticket: string;
+            /** Confirmed */
+            confirmed: boolean;
+        };
         /** ChangeView */
         ChangeView: {
             /** Profile Id */
@@ -682,6 +725,23 @@ export interface components {
             event_gap: number;
             capture_error: string | null;
             gateway: components["schemas"]["GatewayStats"];
+        };
+        RobotClock: {
+            monitor_ms: number;
+            master_ms: number | null;
+            master_ip: string;
+            source: string | null;
+            last_ntp_ms: number | null;
+            last_manual_ms: number | null;
+            rtc_written: boolean | null;
+            paired: boolean;
+            synchronized: boolean;
+            ticket: string | null;
+            detail: string;
+        };
+        TimeReceipt: {
+            applied_ms: number;
+            rtc_written: boolean;
         };
         RawFrames: {
             rows: {
@@ -1530,6 +1590,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["View"];
+                };
+            };
+            /** @description 请求未完成 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clock_status_api_v2_clock_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Lite3-Tab": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotClock"];
+                };
+            };
+            /** @description 请求未完成 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    synchronize_api_v2_clock_sync_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Lite3-Tab": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Adjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeReceipt"];
                 };
             };
             /** @description 请求未完成 */

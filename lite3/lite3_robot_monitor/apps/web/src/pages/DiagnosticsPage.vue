@@ -6,6 +6,7 @@ import RawFrames from '@/features/diagnostics/RawFrames.vue'
 import AuditLog from '@/features/diagnostics/AuditLog.vue'
 import ResourceUsage from '@/features/diagnostics/ResourceUsage.vue'
 import { useReport } from '@/features/diagnostics/diagnostics'
+import ClockPanel from '@/features/clock/ClockPanel.vue'
 const { report, issue } = useReport()
 </script>
 <template>
@@ -40,6 +41,7 @@ const { report, issue } = useReport()
         >
       </div>
       <TopicHealth :report="report" />
+      <ClockPanel readonly />
       <ResourceUsage :report="report" />
       <PacketTable :report="report" />
       <div class="grid2"><RawFrames :key="report.source.epoch" /><AuditLog :report="report" /></div>

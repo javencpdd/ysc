@@ -26,6 +26,12 @@ def read_json(path: Path):
     )
 
 
+def defaults_dir(root):
+    """Source checkouts and installed releases keep the same defaults in different places."""
+    defaults = root / "config" / "defaults"
+    return defaults if defaults.is_dir() else root / "defaults"
+
+
 class Runtime:
     def __init__(self, root=None, settings=None, run=None, data=None, production=None):
         self.root = Path(root or os.environ.get("LITE3_ROOT", "/opt/lite3-monitor/current")).resolve()
@@ -42,10 +48,7 @@ class Runtime:
         return self.run / service / (name + ".sock")
 
     def load(self, service):
-        defaults = self.root / "config" / "defaults"
-        if not defaults.is_dir():
-            defaults = self.root / "defaults"
-        value = read_json(defaults / (service + ".json"))
+        value = read_json(defaults_dir(self.root) / (service + ".json"))
         override = self.config / (service + ".json")
         if override.exists():
             obj = read_json(override)

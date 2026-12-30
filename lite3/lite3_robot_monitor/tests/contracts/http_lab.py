@@ -14,6 +14,7 @@ READS = {
     "/live": "Live",
     "/auth/session": "User",
     "/health": "Health",
+    "/clock": "RobotClock",
     "/snapshot": "Snapshot",
     "/sources": "Sources",
     "/publishers": "Publishers",

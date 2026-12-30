@@ -1,75 +1,158 @@
-# 103 部署、检查和回退
+# 在另一台 Lite3 上部署、升级与回退
 
-[使用](usage.md) · [从 V1 迁移](migration.md) · [ROS](ros.md) · [诊断](ros-troubleshooting.md)
+[操作台](usage.md) · [内部对时](time.md) · [从 V1 迁移](migration.md) · [ROS 接入](ros.md) · [诊断](ros-troubleshooting.md)
 
-## 适用环境
+一套版本包可以复用于相同平台的机器人。每台机器人单独准备设备配置、账号、证书和对时配对文件。下文以新设备 `lite3-02` 为例。本站 ID 为 `lite3-01`，不要把本站的 `out/access`、`out/clock/lite3-01` 或 `/etc/lite3-monitor` 整体复制给新机。
 
-本站为 `lite3-01`，感知主机 `192.168.1.103`。发布目标为 Xavier NX、aarch64、Ubuntu 20.04、/usr/bin/python3 3.8 和 systemd。两座桥分别加载已安装的 Noetic 和 Foxy。媒体需要 Jetson 的 GStreamer 硬件解码、缩放、编码、WebRTC 与 libnice 运行库。匹配设备的 Nice 类型库随包隔离安装。配置缺少 ROS 环境时该版本显示不可用，另一版本仍可运行。启用视频前应完成现场负载验证。
+## 1　先记录现场参数
 
-| 位置 | 内容及生命周期 |
+| 项目 | 示例与要求 |
 |---|---|
-| `/opt/lite3-monitor/releases/<build-id>/` | 每个构建只安装一次，含清单、Web、服务运行环境、ROS 前缀、管理工具和配套文档 |
-| `/opt/lite3-monitor/current` | 原子切换的活动版本链接。读取一次真实路径后再启动服务 |
-| `/etc/lite3-monitor/lite3-01/` | 设备参数、两个 ROS 环境、账号校验数据与 TLS 密钥。升级保留 |
-| `/run/lite3-monitor/lite3-01/` | 本次运行的本地套接字与缓存，按服务划分 |
-| `/var/lib/lite3-monitor/lite3-01/control/` | 控制锁与审计。独立于版本保留，恢复不解除锁 |
-| `/var/backups/lite3-monitor/` | 管理员专用的升级记录、配置与单元副本。含敏感资料，禁止公开 |
-| `/etc/systemd/system/lite3-*@.service` | 八个模板服务，随 `lite3-monitor@lite3-01.target` 冷启动。日志由 journal 保存 |
+| 两台主机 | 120 为运动主机 `192.168.1.120`，103 为感知主机 `192.168.1.103`。不同机器人热点常使用相同地址。每次核对物理设备、热点、SSH 主机指纹和设备 ID，使用各自的 SSH 别名 |
+| 平台 | 已验证 103 为 Xavier NX、Ubuntu 20.04、aarch64、系统 Python 3.8、systemd。对时套件面向相同发行版和架构的 120 和 103。其他版本需先适配系统依赖和 ROS 运行时 |
+| 现场权限 | 工作站有设备管理通道，两端均可使用 sudo。120 要有 `dpkg-deb`、`hwclock`、`/dev/rtc0` 和 chronyd 所需动态库。103 要有 `openssl`、系统 Python 的 `ntplib`、已启用的 `systemd-timesyncd` |
+| 网络 | 103 到 120 的网卡通常是 `eth0`。旁路被动采集 UDP 43897。对时需要 103 到 120 的 UDP 123 和 TCP 46423。浏览器访问 103 的 TCP 8443，TCP 8000 仅跳转 |
+| ROS | 本机 Noetic、Foxy 各自独立。确认 ROS1 Master 地址、ROS2 Domain ID 和输入话题。缺失的版本显示不可用。多台机器同网运行时应隔离各自的 ROS 图，避免串订阅 |
+| 视频 | 需 Jetson GStreamer 硬件解码、缩放、编码、WebRTC、libnice。103 读取 120 的 RTSP 8554，浏览器至 103 需 UDP 52000 到 52064。先确认相机路径和[容量](performance.md)再启用 |
 
-## 安装前
-
-在工作站按仓库构建说明获取 `<build-id>.tar.gz` 与可信的 SHA-256。随包另行提供同一版本的 `deploy/host/` 管理目录，保持上层 `deploy/` 层级不变。将版本包、管理工具和现场配置通过已核实的设备通道送达，保留一份设备外的恢复副本。建议在受限目录中执行，避免安装时被其他用户修改。在 103 按需配置下列内容。
-
-- `device.json` 的 `robot_id` 与命令参数一致。本机只绑定一个机器人 ID。`capture.json` 指向与 120 通信的网卡。本站使用 eth0 和 UDP 43897 上的被动采集。
-- `state.json` 设置首选模式。`publishers.json`、`ros1.env`、`ros2.env` 见 [ROS 接入](ros.md)。
-- `gateway.json` 配置 HTTPS 与允许的主机名。`accounts.json` 只包含口令校验数据。绝不将工作站上的 `登录信息.txt` 传到设备。首次安装可提供成对的 `tls.key`、`tls.crt`，否则设备生成自签名证书。核对安装输出的指纹后再登录。
-- `control.json` 保持 `commissioned=false`，方向映射为 `[false,true,false]`。本版本控制服务仅允许本地 IPC，拒绝实际运动投运。
-- `video.json` 模板默认关闭。通过负载验证的现场可单独启用服务。启用能力后，新开的浏览器窗口仍默认不拉流。视频只绑定配置中的相机。浏览器到 103 需要 TCP 8443 和 UDP 52000 至 52064，TCP 8000 只跳转。103 到 120 使用原有 RTSP 8554。使用受信机器人局域网，不映射到互联网。
-
-## 安装和切换
-
-在 103 上从包含 `deploy/` 的受信目录执行。`BUILD` 为实际构建号，`DIGEST` 从受信交付清单获取。`SITE` 指向第一次准备的独立配置目录。下面的检查会验证归档、内部 manifest、架构、账号、TLS、网卡和控制锁。安装与切换分开，安装不会停掉当前实例。
+在各自的设备终端执行。确认没有其他服务占用计划端口。现有机器先记录旧配置、旧版本和 NTP 状态。不要在机器人执行任务或录制数据时进行时间跳变、重启或切换。
 
 ```bash
-ROBOT=lite3-01
-: "${BUILD:?请设置构建号}" "${DIGEST:?请提供可信校验值}" "${SITE:?请指定首次安装的配置目录}"
-sudo deploy/host/install.sh "$ROBOT" "$PWD/$BUILD.tar.gz" "$DIGEST" --site "$SITE"
-sudo deploy/host/preflight.sh "/opt/lite3-monitor/releases/$BUILD" "/etc/lite3-monitor/$ROBOT"
+hostname
+uname -m
+cat /etc/os-release
+/usr/bin/python3 -V
+ip -br address
+date -Ins
+timedatectl
+# 103
+ip route get 192.168.1.120
+/usr/bin/python3 -c 'import ntplib'
+systemctl is-active systemd-timesyncd
+ls /opt/ros
+# 120
+command -v dpkg-deb hwclock
+ls -l /dev/rtc0
 ```
 
-确认旧控制已停、没有活动租约、当前无需持续观看或对外发布后执行切换。本站要求成功接入 ROS2。其他环境按实际需求指定 `--source ros1` 或 `--source sniff`，也可省略来源限制。首次开机或整套切换都会关闭双发布器和所有观看会话。
+## 2　工作站准备离线文件
+
+从仓库的监控项目目录执行。需要已按根目录 README 准备的 Python 环境，以及同一版本的 `out/release/<构建号>.tar.gz` 和 `.sha256`。若要从源码构建，先在联网工作站缓存依赖并导出匹配的双 ROS arm64 运行时，再运行 `deploy/packaging/build.sh "$BUILD"`。重用已验收的版本包可跳过构建。
+
+```bash
+set -eu
+umask 077
+source tools/dev/env.sh
+ROBOT=lite3-02
+BUILD=v2.0.0-20261230.2
+MASTER=192.168.1.120
+MONITOR=192.168.1.103
+SSH120=lite3-02-motion
+SSH103=lite3-02-monitor
+(cd out/release && sha256sum -c "$BUILD.tar.gz.sha256")
+cat "out/release/$BUILD.tar.gz.sha256"
+python3 -B -m deploy.site "$ROBOT" --master "$MASTER" --monitor "$MONITOR" \
+  --interface eth0 --source ros2 --ros-domain-id 0 --ros-master-uri http://127.0.0.1:11311
+python3 -B deploy/clock/prepare.py "$ROBOT" --master "$MASTER" --monitor "$MONITOR"
+```
+
+- `deploy.site` 创建 `out/site/$ROBOT/`，只包含九个配置文件及 `accounts.json`，完成离线预检。已有现场目录会拒绝覆盖。首次生成的 `out/access/$ROBOT/登录信息.txt` 仅由工作站保管。若需通过主机名访问，加 `--hostname 实际主机名` 用于准入列表和证书。`--source` 可选 `auto`、`ros1`、`ros2` 或 `sniff`。
+- 默认关闭视频能力。经过验证的机器可在生成时加 `--video`，或调整该设备的 `video.json`。启用后仍需点击观看，默认 15 FPS。`control.json` 保持 `commissioned=false` 和方向映射 `[false,true,false]`。旧版方向不符须先检查设备。
+- 对时套件首次下载固定版本的 arm64 chrony 包并校验 SHA-256。已有 `out/clock/chrony.deb` 时可追加 `--offline`。新设备生成独立的 32 字节配对文件，重复执行会复用原文件。单独受限备份 `out/clock/$ROBOT/` 和现场配置。勿共享密钥或把私有文件放入版本包。
+- 仅迁移监控台且暂不部署时间服务时，可跳过所有 clock、master、bootstrap、monitor 安装步骤。务必先核准两机日期，避免证书有效期异常。未配对的操作台显示组件未安装。
+
+使用已核实的 SSH 别名。下面的 `STAGE` 是设备各自登录用户家目录下的一次性私有目录，碰到同名目录就停止，避免混入旧文件。仅传递本机所需的内容。
+
+```bash
+STAGE="lite3-install-$ROBOT-$BUILD"
+for HOST in "$SSH120" "$SSH103"; do
+    ssh -o StrictHostKeyChecking=yes "$HOST" "umask 077 && mkdir '$STAGE'"
+    scp -r "out/clock/$ROBOT" "$HOST:$STAGE/clock"
+done
+scp -r "out/site/$ROBOT" "$SSH103:$STAGE/site"
+scp "out/release/$BUILD.tar.gz" "$SSH103:$STAGE/"
+```
+
+## 3　120 安装授时服务
+
+在 **120 终端** 设置同样的变量。先核准 120 的时间。安装 master 不会主动校准 120。它使用单独的程序和 systemd 单元，不安装替换系统时间客户端的软件包。
+
+```bash
+set -eu
+ROBOT=lite3-02
+BUILD=v2.0.0-20261230.2
+cd "$HOME/lite3-install-$ROBOT-$BUILD/clock"
+sha256sum -c SHA256SUMS
+sudo /usr/bin/python3 -EsB install.py master
+for u in lite3-ntp.service lite3-clock.service lite3-clock-apply.socket; do
+    systemctl is-active "$u"
+done
+```
+
+## 4　103 首次安装
+
+在 **103 终端** 将 `DIGEST` 填为工作站已核对的 64 位十六进制值。先校验归档再从包内提取同版本管理命令。不要混用不同构建的工具。
+
+```bash
+set -eu
+umask 077
+ROBOT=lite3-02
+BUILD=v2.0.0-20261230.2
+DIGEST='替换为工作站记录的SHA256'
+cd "$HOME/lite3-install-$ROBOT-$BUILD"
+printf '%s  %s\n' "$DIGEST" "$BUILD.tar.gz" | sha256sum -c -
+tar -xzf "$BUILD.tar.gz" --strip-components=1 admin/deploy/host
+(cd clock && sha256sum -c SHA256SUMS)
+sudo /usr/bin/python3 -EsB clock/install.py bootstrap
+sudo deploy/host/install.sh "$ROBOT" "$PWD/$BUILD.tar.gz" "$DIGEST" --site "$PWD/site"
+sudo /usr/bin/python3 -EsB clock/install.py monitor
+sudo deploy/host/preflight.sh "/opt/lite3-monitor/releases/$BUILD" "/etc/lite3-monitor/$ROBOT"
+timedatectl timesync-status
+```
+
+`bootstrap` 仅用于还没有站点目录且没有本项目 NTP 配置的新机，在生成 HTTPS 证书前核对 120 的签名时间和 NTP 应答并让 103 跟随。若此步已成功，后续重试从未完成步骤继续。`install.sh` 创建系统账号、设备配置、控制锁和自签名证书，保留打印的证书指纹。已有设备证书时可在首次安装的 site 目录额外提供配对的 `tls.crt` 和 `tls.key`。`monitor` 复核设备身份、同步状态并将配对文件交给网关读取。两次授时安装均可能调整 103 的系统时间，失败会尝试恢复原 NTP 配置，已经发生的时间变化不会撤销。
+
+## 5　切换与交付验收
+
+仍在 103 同一目录操作。确认没有活动控制、租约、录制或需要保持的对外发布。切换会中断旧网页连接，需重新登录。示例要求 ROS2 主数据可用。其他设备按现场改为 `--source ros1`、`--source sniff` 或省略这一对参数以接受自动选源结果。既有 V1 需先读[迁移说明](migration.md)。
 
 ```bash
 sudo deploy/host/activate.sh "$ROBOT" "$BUILD" --source ros2
 sudo deploy/host/verify.sh "$ROBOT" --source ros2 --idle
-sudo openssl x509 -in "/etc/lite3-monitor/$ROBOT/tls.crt" -noout -fingerprint -sha256
+sudo openssl x509 -in "/etc/lite3-monitor/$ROBOT/tls.crt" -noout -fingerprint -sha256 -dates
 systemctl is-enabled "lite3-monitor@$ROBOT.target"
+systemctl list-units "lite3-*@$ROBOT.service" --all --no-pager
 ```
 
-`--idle` 仅在要求空闲交付时使用。它检查双发布关闭、无活动观众与媒体管线。日常运行时可用安装在活动版本内的 `sudo /opt/lite3-monitor/current/admin/deploy/host/verify.sh lite3-01`。健康检查还会核对版本身份、IMU、12 个关节、采集实例数和控制闭锁。
+- 核对版本、设备 ID、八个服务、12 个关节和 IMU。运动未投运且锁定，双发布器关闭，视频无人观看。`--idle` 只用于要求空闲的交付检查。
+- 核对指纹，在浏览器打开 `https://<103 地址>:8443/`，按[操作说明](usage.md)登录。查看「操作台 → 机器人时间」来源为本站 120，状态为「局域网已同步」。确认按钮可点，取消不改时。需实际校准时按[离线校准](time.md)执行。
+- 在静止维护窗口进行冷启动复查。确认授时来源恢复、时间偏差正常、控制保持锁定、双发布器关闭、视频空闲。记录设备 ID、构建号、指纹、来源和回退目标。
+- 核对备份完成后，清理两台主机上本次创建的 `$HOME/lite3-install-$ROBOT-$BUILD` 暂存目录，其中包含配对文件。保留独立受限的原始配置、版本、校验值与管理工具以便恢复。
 
-## 升级与单服务维护
+## 6　日常维护、升级与回退
 
-升级使用新的不可变构建号。安装命令去掉 `--site "$SITE"`，然后执行相同的激活与验收。保留上一套已验证的版本。勿覆盖活动目录或手动替换网页资源。管理操作有互斥锁，交接中请勿再开一轮。
+| 路径 | 内容与生命周期 |
+|---|---|
+| `/opt/lite3-monitor/releases/<构建号>/` 和 `/opt/lite3-monitor/current` | 只读版本及活动链接，管理命令在 `current/admin/deploy/host/`，手册在 `current/docs/operations/` |
+| `/etc/lite3-monitor/<设备 ID>/` | 现场配置、两个 ROS 环境、账号校验、证书与配对文件。普通升级保留 |
+| `/run/lite3-monitor/<设备 ID>/` | 本次启动的套接字和运行缓存 |
+| `/var/lib/lite3-monitor/<设备 ID>/control/` | 持久控制锁与审计，回退不解锁 |
+| `/var/backups/lite3-monitor/` | 管理员专用升级记录、配置和单元副本，须保密 |
+| `/etc/systemd/system/lite3-*@.service` | 八个模板服务与 `lite3-monitor@<设备 ID>.target` |
+| `/opt/lite3-clock/` 与 `/etc/lite3-clock/` | 120 的授时程序与站点配置。独立于监控台升级，撤回见[对时手册](time.md) |
+
+**普通升级** 只需把新版本包传到 103 的全新暂存目录。用原设备 ID 和新构建号、校验值，执行第 4 步到解出管理工具为止。使用下面的安装命令，再按第 5 步切换、验收。不要带 `--site`，也无需重新生成账号或密钥。已有监控台首次增加对时时，另外执行第 3 步与第 4 步中的 clock 目录校验和 monitor 安装，跳过 bootstrap。
 
 ```bash
-systemctl list-units 'lite3-*@lite3-01.service' --all --no-pager
-sudo journalctl -u lite3-gateway@lite3-01 -u lite3-state@lite3-01 -n 60 --no-pager
-sudo systemctl restart lite3-gateway@lite3-01
+sudo deploy/host/install.sh "$ROBOT" "$PWD/$BUILD.tar.gz" "$DIGEST"
+sudo deploy/host/preflight.sh "/opt/lite3-monitor/releases/$BUILD" "/etc/lite3-monitor/$ROBOT"
 ```
 
-网关重启后需重新登录，已启动的 ROS 发布器仍运行。重启 `lite3-publishd@lite3-01` 会关闭两路发布器。状态服务重启重新加载首选模式，所有客户端按新代次接收状态。重启视频服务会断开观看会话。修改 `video.json` 后重新预检并单独重启视频服务。诊断失败时先看对应服务日志与页面指标。
-
-## 回退与中断恢复
-
-正常切换失败会尝试恢复上一套。切换因掉电或进程终止中断时，使用设备外保留的同版受信管理工具。若存在未完成记录，先运行 `recover.sh`。若要主动退回上一套完整版本，独立执行 `rollback.sh`。两项操作不应连续盲跑。
+**日常检查** 使用活动版本内的工具。网关重启需重新登录，已启动的状态发布器继续运行。重启 publishd 会关闭两路发布器。状态服务重启恢复首选模式。修改视频配置后先预检，重启视频服务会中断观看。
 
 ```bash
-sudo deploy/host/recover.sh lite3-01
+sudo /opt/lite3-monitor/current/admin/deploy/host/verify.sh "$ROBOT"
+sudo journalctl -u "lite3-gateway@$ROBOT" -u "lite3-state@$ROBOT" -n 60 --no-pager
 ```
 
-```bash
-sudo deploy/host/rollback.sh lite3-01
-```
-
-回退不会恢复旧会话或解锁控制。回退到 V2 后再执行 `verify.sh lite3-01 --idle`。首次回退到 V1 时按[迁移说明](migration.md)核对只读限制与旧端口。遇到清单损坏或控制锁异常时保留故障现场和审计记录，不手工删除锁。
+**故障恢复** 常规切换失败会尝试恢复上一套。掉电或进程中断且有未完成记录时，从受信的同版管理目录执行 `sudo deploy/host/recover.sh "$ROBOT"`。主动退回上一个版本时单独执行 `sudo deploy/host/rollback.sh "$ROBOT"`。两项命令不要连续盲跑。回退到 V2 后再次运行 `verify.sh "$ROBOT" --idle`。全新空机首次回退可能恢复为无活动监控服务，V1 回退按迁移手册核对只读限制。保留故障现场和审计记录，不手工删除控制锁。

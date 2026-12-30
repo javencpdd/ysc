@@ -144,6 +144,20 @@ def schemas():
         GatewayStats=gateway,
         Health=health,
         Diagnostics=diagnostic,
+        RobotClock=obj(
+            monitor_ms=INT,
+            master_ms=maybe(INT),
+            master_ip=STR,
+            source=maybe(STR),
+            last_ntp_ms=maybe(INT),
+            last_manual_ms=maybe(INT),
+            rtc_written=maybe(BOOL),
+            paired=BOOL,
+            synchronized=BOOL,
+            ticket=maybe(STR),
+            detail=STR,
+        ),
+        TimeReceipt=obj(applied_ms=INT, rtc_written=BOOL),
         RawFrames=obj(rows=array(obj(code=STR, data=STR, seq=INT, age_ms=INT)), overwritten=INT),
         AuditRow=audit,
         User=viewer,
@@ -184,6 +198,8 @@ def main(output=ROOT):
         "/auth/logout": "OK",
         "/live": "Live",
         "/health": "Health",
+        "/clock": "RobotClock",
+        "/clock/sync": "TimeReceipt",
         "/diagnostics": "Diagnostics",
         "/diagnostics/raw": "RawFrames",
         "/snapshot": "Snapshot",
@@ -202,7 +218,10 @@ def main(output=ROOT):
             path = url[len("/api/v2") :]
             if path in ("/auth/login", "/auth/guest", "/live"):
                 op["security"] = []
-            if path.startswith(("/publishers", "/control", "/video", "/diagnostics")) or method == "put":
+            if (
+                path.startswith(("/publishers", "/control", "/video", "/diagnostics", "/clock"))
+                or method == "put"
+            ):
                 op.setdefault("parameters", []).append(
                     dict(name="X-Lite3-Tab", required=True, schema=STR, **{"in": "header"})
                 )

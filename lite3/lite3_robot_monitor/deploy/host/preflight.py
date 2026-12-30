@@ -12,7 +12,10 @@ import ssl
 import subprocess
 import sys
 
-from manifest import ROBOT, expect, verify
+if __package__:
+    from .manifest import ROBOT, expect, verify
+else:
+    from manifest import ROBOT, expect, verify
 
 
 def validate(root, config, offline=False):

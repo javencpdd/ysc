@@ -594,8 +594,83 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v2/clock:
+    get:
+      tags:
+      - clock
+      summary: Clock Status
+      operationId: clock_status_api_v2_clock_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RobotClock'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
+  /api/v2/clock/sync:
+    post:
+      tags:
+      - clock
+      summary: Synchronize
+      operationId: synchronize_api_v2_clock_sync_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Adjustment'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeReceipt'
+        default:
+          description: 请求未完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-Lite3-Tab
+        required: true
+        schema: *id001
+        in: header
 components:
   schemas:
+    Adjustment:
+      properties:
+        epoch_ms:
+          type: integer
+          exclusiveMaximum: 4102444800000.0
+          minimum: 1672531200000.0
+          title: Epoch Ms
+        ticket:
+          type: string
+          pattern: ^[0-9a-f]{32}$
+          title: Ticket
+        confirmed:
+          type: boolean
+          title: Confirmed
+      additionalProperties: false
+      type: object
+      required:
+      - epoch_ms
+      - ticket
+      - confirmed
+      title: Adjustment
     ChangeView:
       properties:
         profile_id:
@@ -1699,6 +1774,60 @@ components:
       - event_gap
       - capture_error
       - gateway
+      additionalProperties: false
+    RobotClock:
+      type: object
+      properties:
+        monitor_ms: *id002
+        master_ms:
+          anyOf:
+          - *id002
+          - type: 'null'
+        master_ip: *id001
+        source:
+          anyOf:
+          - *id001
+          - type: 'null'
+        last_ntp_ms:
+          anyOf:
+          - *id002
+          - type: 'null'
+        last_manual_ms:
+          anyOf:
+          - *id002
+          - type: 'null'
+        rtc_written:
+          anyOf:
+          - *id004
+          - type: 'null'
+        paired: *id004
+        synchronized: *id004
+        ticket:
+          anyOf:
+          - *id001
+          - type: 'null'
+        detail: *id001
+      required:
+      - monitor_ms
+      - master_ms
+      - master_ip
+      - source
+      - last_ntp_ms
+      - last_manual_ms
+      - rtc_written
+      - paired
+      - synchronized
+      - ticket
+      - detail
+      additionalProperties: false
+    TimeReceipt:
+      type: object
+      properties:
+        applied_ms: *id002
+        rtc_written: *id004
+      required:
+      - applied_ms
+      - rtc_written
       additionalProperties: false
     RawFrames:
       type: object
