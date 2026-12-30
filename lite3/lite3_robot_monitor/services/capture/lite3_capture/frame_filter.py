@@ -29,18 +29,22 @@ class Program(ctypes.Structure):
 def attach(sock, source):
     # Fixed Linux socket filter. Drop the camera feed and all other traffic
     # in the kernel, before allocating Python objects. Only regular IPv4/UDP.
-    rules = (Rule * 10)(
-        Rule(0x30, 0, 0, 0),
-        Rule(0x15, 0, 7, 0x45),
-        Rule(0x30, 0, 0, 9),
-        Rule(0x15, 0, 5, socket.IPPROTO_UDP),
-        Rule(0x20, 0, 0, 12),
-        Rule(0x15, 0, 3, int.from_bytes(source, "big")),
-        Rule(0x28, 0, 0, 22),
-        Rule(0x15, 0, 1, PORT),
-        Rule(0x06, 0, 0, MAX_BYTES),
-        Rule(0x06, 0, 0, 0),
-    )
+    # BPF word loads use network byte order. The Lite3 code is little-endian.
+    # Reject unrelated high-rate vendor streams before they occupy the socket queue.
+    checks = ((0x30, 0, 0x45), (0x30, 9, socket.IPPROTO_UDP),
+              (0x20, 12, int.from_bytes(source, "big")), (0x28, 22, PORT))
+    codes = (0x0901, 0x0902, 0x0903)
+    program = []
+    reject = 2 * len(checks) + 1 + len(codes)
+    for op, offset, expected in checks:
+        program.append(Rule(op, 0, 0, offset))
+        program.append(Rule(0x15, 0, reject - len(program) - 1, expected))
+    program.append(Rule(0x20, 0, 0, 28))
+    for code in codes:
+        wire = int.from_bytes(code.to_bytes(4, "little"), "big")
+        program.append(Rule(0x15, reject - len(program), 0, wire))
+    program.extend((Rule(0x06, 0, 0, 0), Rule(0x06, 0, 0, MAX_BYTES)))
+    rules = (Rule * len(program))(*program)
     sock.setsockopt(
         socket.SOL_SOCKET, getattr(socket, "SO_ATTACH_FILTER", 26), bytes(Program(len(rules), rules))
     )

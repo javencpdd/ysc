@@ -34,7 +34,7 @@ class Receiver:
                     MAX_BYTES, socket.CMSG_SPACE(STAMP.size)
                 )
             except BlockingIOError:
-                return
+                return False
             if address[2] != socket.PACKET_HOST or flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
                 continue
             payload = business_data(packet, self.source)
@@ -46,6 +46,7 @@ class Receiver:
                 continue
             broker.offer(payload, *times)
         broker.stats.batch_limit += 1
+        return True
 
     def drops(self):
         # PACKET_STATISTICS returns counters since the previous call.

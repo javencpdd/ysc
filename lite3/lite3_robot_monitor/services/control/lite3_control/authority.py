@@ -383,7 +383,7 @@ class Authority:
         if self.feedback is not None:
             reason = self._feedback_loss(now)
             if reason:
-                self._revoke(reason)
+                self._revoke(reason, timing=self.feedback.timing(now))
                 return
         if now >= self.lease.expires and not self.lease.releasing:
             self._release("控制租约已过期")

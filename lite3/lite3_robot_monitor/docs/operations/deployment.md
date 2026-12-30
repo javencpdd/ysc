@@ -191,3 +191,18 @@ cd /home/djw/monitor
 ```
 
 **故障恢复** 常规切换失败会尝试恢复上一套。掉电或进程中断且有未完成记录时运行 `./monitorctl recover`。若活动版本目录不可访问，从受信的同版管理目录执行 `sudo deploy/host/recover.sh "$ROBOT"`。主动退回上一个版本使用 `./monitorctl rollback`。回退到 V2 后运行 `./monitorctl verify --idle`。全新空机首次回退可能恢复为无活动监控服务，V1 回退按迁移手册核对只读限制。保留故障现场和审计记录，不手工删除控制锁。
+
+## ROS1 传输桥的包长告警限频
+
+最近更新于 2026-12-31。此项单独部署在 103 的厂商 ROS1 工作区，Monitor 安装包不覆盖厂商程序。先检查 `journalctl -u transfer.service --since '1 minute ago'`。仅在大量重复出现 `udp pack length not fit into any` 且匹配本站实现时采用。保留其他告警和所有解析分支。
+
+本站工作区为 `/home/ysc/lite_cog/transfer`。先备份 `src/message_transformer/src/qnx2ros.cpp` 和 `devel/lib/message_transformer/qnx2ros`，在隔离目录用原编译和链接参数验证可重建。将 ParseFrame 的 default 分支里单条 ROS_WARN 替换为以下内容，原 break 保留。当前节点由单线程接收循环调用该函数。
+
+```cpp
+static unsigned long long skipped = 0;
+++skipped;
+ROS_WARN_THROTTLE(30.0, "udp pack length not fit into any, %d %zu (total=%llu)",
+                  recv_num_, sizeof(QNX2ROSProtocol::RobotStateReceived), skipped);
+```
+
+只重建 qnx2ros 目标。确保无人控制、无导航任务或其他依赖 ROS Master 的作业，记录数据源和发布器状态，停用 Monitor 运动授权后再替换源码及程序。重启 transfer.service 会连同本机 ROS Master 一起重启。确认 /imu/data、/joint_states、/leg_odom 恢复后重启依赖该 Master 的 Monitor 桥和发布器或重新激活 Monitor，核验原有选源、发布和授权。观察至少 60 秒，持续出现未知长度时同一警告约 30 秒一次，累计数随进程重启清零。恢复时用本机备份还原源码和程序，重复上述重启与核验。本站备份在 `/home/djw/monitor/qnx-log-fytwjnch/original.cpp` 和同目录的 `original`。回退 Monitor 不会回退该修改。

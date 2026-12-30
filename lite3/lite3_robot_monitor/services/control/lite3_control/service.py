@@ -46,6 +46,7 @@ class Service:
             state=state,
             detail=service.last_reason,
             metrics={
+                "timing": service.feedback.timing(service.clock()) if service.feedback is not None else {},
                 "sent": service.sent,
                 "failed": service.failed,
                 "interlock_valid": service.lock.valid,
@@ -75,5 +76,5 @@ class Service:
         feedback = self.authority.feedback
         if feedback is not None:
             jobs.append(lambda: feedback.poll(self.runtime, self.authority.clock))
-            jobs.append(lambda: feedback.poll_posture(self.runtime))
+            jobs.append(lambda: feedback.poll_posture(self.runtime, self.authority.clock))
         await serve([self.server], jobs, self.close, stopping)

@@ -844,3 +844,23 @@ def test_direct_posture_keeps_control_during_ros_status_gaps(tmp_path):
         assert feedback.can_acquire(now) and feedback.posture_source == "ros2"
     finally:
         authority.close()
+
+
+def test_udp_merges_immediately_but_cannot_extend_other_inputs():
+    now = 10**9
+    feedback = Feedback("loop")
+    fixture = Path(__file__).resolve().parents[2] / "fixtures/telemetry/samples.json"
+    status = decode(bytes.fromhex(json.loads(fixture.read_text())["0x0901"]))["status"]
+    status.update(motion_state_code=0, motion_state="无动作")
+    feedback.update(snapshot(now, pose=8), now)
+    original_deadline = feedback.deadline
+    for seq in (1, 2):
+        received = now + seq * 300_000_000
+        frame = sample("loop", "sniff", "capture", seq, "0x0901", received, 1.0, {"status": status})
+        feedback.receive_posture(frame, received + 5_000_000)
+        if seq == 1:
+            assert feedback.posture_source == "udp" and feedback.pose == status["basic_state_code"]
+            assert feedback.pose_received == received and feedback.deadline == original_deadline
+            assert feedback.timing(received + 5_000_000)["max_udp_age_ms"] == 5
+        else:
+            assert not feedback.fresh(received + 5_000_000)

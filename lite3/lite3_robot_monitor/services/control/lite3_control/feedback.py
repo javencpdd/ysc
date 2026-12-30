@@ -24,6 +24,9 @@ REQUIRED_FIELDS = {
 class Feedback:
     def __init__(self, robot):
         self.robot = robot
+        self.snapshot = None
+        self.last_merge = self.last_udp_read = self.last_snapshot_read = 0
+        self.max_udp_age_ms = self.capture_errors = 0
         self.epoch = None
         self.deadline = 0
         self.gait = None
@@ -50,7 +53,33 @@ class Feedback:
             return received, frame["payload"]["status"]
         return None
 
+    def receive_posture(self, frame, now):
+        self.udp_posture = frame
+        direct = self._direct_status(now)
+        if direct is None:
+            return
+        received, _ = direct
+        self.last_udp_read = now
+        self.max_udp_age_ms = max(self.max_udp_age_ms, (now - received) // 1_000_000)
+        if self.snapshot is not None:
+            self._merge(self.snapshot, now)
+
+    def timing(self, now):
+        def age(stamp):
+            return (now - stamp) // 1_000_000 if stamp else None
+
+        return dict(pose_age_ms=age(self.pose_received), last_merge_ms=age(self.last_merge),
+                    last_udp_read_ms=age(self.last_udp_read), last_snapshot_read_ms=age(self.last_snapshot_read),
+                    max_udp_age_ms=self.max_udp_age_ms, capture_errors=self.capture_errors)
+
     def update(self, snapshot, now):
+        self.snapshot = snapshot
+        self.last_snapshot_read = now
+        self._merge(snapshot, now)
+
+    def _merge(self, snapshot, now):
+        # Reuse original timestamps. A new pose must never refresh IMU or joints.
+        self.last_merge = now
         self.deadline = 0
         self.gait = None
         self.gait_received = 0
@@ -136,24 +165,27 @@ class Feedback:
                 try:
                     self.update(await source.call("snapshot"), clock())
                 except Problem:
+                    self.snapshot = None
                     self.deadline = 0
                     self.problem = "状态服务未返回快照"
                 await asyncio.sleep(0.1)
         finally:
             source.close()
 
-    async def poll_posture(self, runtime):
+    async def poll_posture(self, runtime, clock):
+        cursor = {}
         capture = Client(runtime, "capture", "feed", timeout=0.15)
         try:
             while True:
                 try:
-                    result = await capture.call("latest", mode="control")
+                    result = await capture.call("latest", mode="control", cursor=cursor)
+                    cursor = result["cursor"]
                     if result["samples"]:
-                        self.udp_posture = result["samples"][0]
+                        self.receive_posture(result["samples"][0], clock())
                 except Problem:
                     # A temporary IPC delay cannot extend the original packet timestamp.
-                    pass
-                await asyncio.sleep(0.1)
+                    self.capture_errors += 1
+                await asyncio.sleep(0.04)
         finally:
             self.udp_posture = None
             try:

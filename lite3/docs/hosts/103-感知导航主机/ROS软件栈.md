@@ -13,6 +13,12 @@
 | 编译方式 | `catkin_make` → `devel/setup.bash` | `colcon build` → `install/setup.bash` |
 | 默认状态 | 除 `transfer.service`（disabled）外全手工 bring-up | 只有 `transfer_ros2` 自启，其余手工 |
 
+### 2026-12-31 ROS1 包长告警限频
+
+103 的 `transfer.service` 同时托管 ROS Master 和 qnx2ros 等节点。现场 `qnx2ros` 遇到未匹配长度（常见 16、380 字节）原来每包写一条 WARN，短窗口约每秒 1200 条。已在 `/home/ysc/lite_cog/transfer/src/message_transformer/src/qnx2ros.cpp` 的 ParseFrame 中对这一条告警使用 ROS_WARN_THROTTLE，持续出现时每 30 秒汇总一次，total 是进程启动后的累计次数。保留原有解析分支、其他警告和端口。重启传输桥时需一并恢复依赖本机 Master 的节点。
+
+Monitor .18 只过滤自身接收套接字，按三个状态和关节报文码入队，保持原始接收时间。姿态合并与主快照读取解耦，500 毫秒有效期不变。见[部署与回退](../../../lite3_robot_monitor/docs/operations/deployment.md)和[现场验证](../../../lite3_robot_monitor/docs/plan/05-validation.md)。
+
 ## 1. 能力对照
 
 | 能力 | ROS 1 | ROS 2 |

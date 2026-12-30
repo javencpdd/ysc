@@ -29,6 +29,7 @@ class Broker:
         self.error = None
         self.running = False
         self.next_open = 0
+        self.next_flush = 0
 
     def offer(self, data, when, wall):
         try:
@@ -54,6 +55,8 @@ class Broker:
             frame = sample(
                 self.robot, "sniff", self.health.epoch, self.sequence[code], code, when, wall, value
             )
+            if code == STATUS:
+                self.stats.record_status(when, self.clock())
             self.latest[code] = frame, raw
             self.stats.published[code] += 1
         self.pending.clear()
@@ -85,6 +88,8 @@ class Broker:
         self.running = False
         self.pending.clear()
         self.latest.clear()
+        self.stats.last_status = None
+        self.next_flush = 0
 
     def reconcile(self):
         now = self.clock()
@@ -139,22 +144,29 @@ class Broker:
             metrics=dict(self.stats.describe(), modes=list(self.demands), receivers=int(self.running)),
         )
 
+    def drain_once(self):
+        # Queue servicing is independent of the configured decode/publication limit.
+        full = self.receiver.drain(self)
+        now = self.clock()
+        if self.pending and now >= self.next_flush:
+            self.flush()
+            self.next_flush = now + int(1e9 / self.settings["rate_hz"])
+        if full:
+            return 0  # yield to IPC, then resume draining immediately
+        return min(0.01, max(0.001, (self.next_flush - now) / 1e9)) if self.pending else 0.01
+
     async def pump(self):
-        interval = 1 / self.settings["rate_hz"]
         while True:
-            start = self.clock()
             self.reconcile()
+            delay = 0.08
             if self.running:
                 try:
-                    self.receiver.drain(self)
-                    self.flush()
+                    delay = self.drain_once()
                 except OSError:
                     self.shutdown()
                     self.error = "采集通道中断，等待重试"
-                    self.next_open = start + 1_000_000_000
-            await asyncio.sleep(
-                max(0.001, interval - (self.clock() - start) / 1e9) if self.running else 0.08
-            )
+                    self.next_open = self.clock() + 1_000_000_000
+            await asyncio.sleep(delay)
 
     async def close(self):
         self.shutdown()

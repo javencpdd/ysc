@@ -88,3 +88,37 @@ def test_only_motion_telemetry_and_original_time():
     record = [(socket.SOL_SOCKET, TIMESTAMP_NS, STAMP.pack(42, 1200))]
     assert sample_clock(record, lambda: 42_000_001_300, lambda: 2000) == (1900, 42.0000012)
     assert sample_clock(record, lambda: 45_000_000_000, lambda: 2000) is None
+
+
+def test_kernel_filter_matches_only_supported_lite3_codes():
+    from lite3_capture.frame_filter import attach
+
+    src = socket.inet_aton("192.0.2.20")
+    sender, receiver = socket.socketpair(type=socket.SOCK_DGRAM)
+    with sender, receiver:
+        attach(receiver, src)
+        receiver.settimeout(1)
+        prefix = bytearray(28)
+        prefix[0], prefix[9], prefix[12:16] = 0x45, 17, src
+        struct.pack_into("!H", prefix, 22, 43897)
+        sender.send(prefix + bytes(16))
+        sender.send(prefix + struct.pack("<I", 0x10901) + bytes(376))
+        sender.send(bytes(28) + PACKETS["0x0901"])
+        for payload in PACKETS.values():
+            sender.send(prefix + payload)
+            assert receiver.recv(512) == prefix + payload
+
+
+def test_drain_resumes_on_backlog_without_exceeding_decode_rate(tmp_path):
+    rt = Runtime(settings=tmp_path, run=tmp_path / "run")
+    device = Mock()
+    now = [10**9]
+    broker = Broker(rt, rt.load("capture"), device, lambda: now[0])
+    device.drain.side_effect = [True, False, False]
+    for delay, seq in [(0, 1), (10, 1), (40, 2)]:
+        now[0] += delay * 1_000_000
+        broker.offer(PACKETS["0x0901"], now[0], 1.0)
+        pause = broker.drain_once()
+        assert (pause == 0) == (delay == 0)
+        assert broker.sequence["0x0901"] == seq
+    assert broker.stats.max_gap_ms == 50 and not broker.pending
