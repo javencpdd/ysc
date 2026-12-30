@@ -38,6 +38,7 @@ LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模�
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
 MOONWALK_STOP_SETTLE = 2 * NS
+MOONWALK_STANDING_SETTLE = 250_000_000
 MOONWALK_STOP_POSTURE = (22, 0, 0)
 INITIALIZATION_STATES = {
     "initialize": (UNINITIALIZED, ADJUSTING_POSTURE),
@@ -213,45 +214,62 @@ class Authority:
         if gesture.continuous_gait is not None:
             if feedback.gait_received <= (pending.stop_requested_at or pending.sent_at):
                 return None
+            if pending.stop_requested_at is not None:
+                return self._moonwalk_stop_result(pending, gesture, now)
             if feedback.pose == gesture.pose and feedback.gait == gesture.continuous_gait:
                 if feedback.motion in (0, gesture.motion):
                     pending.observed |= feedback.motion == gesture.motion
-                    return None
-            # Firmware can report a regular gait before the last steps settle after stopping.
-            if (
-                pending.stop_requested_at is not None
-                and feedback.pose == gesture.pose
-                and feedback.gait in GAITS.values()
-                and feedback.motion == gesture.motion
-            ):
-                return None
-            # This undocumented tuple was observed after the robot exited moonwalk.
-            if (
-                pending.action == "太空步"
-                and pending.observed
-                and pending.stop_requested_at is not None
-                and (feedback.pose, feedback.gait, feedback.motion) == MOONWALK_STOP_POSTURE
-            ):
-                if pending.stop_posture_since is None:
-                    pending.stop_posture_since = now
-                    self._log(
-                        self.lease.owner,
-                        "stop_feedback",
-                        "收到未定义的太空步收尾姿态，等待静止反馈",
-                        pose_code=feedback.pose,
-                        gait_code=feedback.gait,
-                        motion_code=feedback.motion,
-                    )
-                if now < pending.stop_posture_since + MOONWALK_STOP_SETTLE:
                     return None
         elif (feedback.pose, feedback.motion) == (gesture.pose, gesture.motion):
             pending.observed = True
             return None
         if feedback.stationary:
-            if (pending.observed or pending.stop_requested_at is not None) and feedback.pose in gesture.resting_poses:
-                return pending.action + ("已停止" if pending.stop_requested_at is not None else "完成")
+            if pending.observed and feedback.pose in gesture.resting_poses:
+                return pending.action + "完成"
             if feedback.pose == gesture.origin:
                 return None
+        self._reject_gesture_feedback(pending, gesture)
+        return None
+
+    def _moonwalk_stop_result(self, pending, gesture, now):
+        feedback = self.feedback
+        pose, gait, motion = feedback.pose, feedback.gait, feedback.motion
+        if pose == STANDING and gait in GAITS.values() and motion == 0:
+            # Only newly sampled standing feedback advances the confirmation interval.
+            received = min(feedback.pose_received, feedback.gait_received)
+            if pending.stop_standing_since is None:
+                pending.stop_standing_since = received
+            if received - pending.stop_standing_since >= MOONWALK_STANDING_SETTLE:
+                return "太空步已停止"
+            return None
+
+        pending.stop_standing_since = None
+        if pose == STANDING and gait == gesture.continuous_gait and motion in (0, gesture.motion):
+            pending.observed |= motion == gesture.motion
+            return None
+        if pose == STANDING and gait in GAITS.values() and motion == gesture.motion:
+            return None
+        if pending.observed and pose in STANDING_SEQUENCE[:-1] and gait == 0 and motion == 0:
+            return None
+        # This undocumented tuple was observed before the firmware reported rising.
+        if pending.observed and (pose, gait, motion) == MOONWALK_STOP_POSTURE:
+            if pending.stop_posture_since is None:
+                pending.stop_posture_since = now
+                self._log(
+                    self.lease.owner,
+                    "stop_feedback",
+                    "收到未定义的太空步收尾姿态，等待静止反馈",
+                    pose_code=pose,
+                    gait_code=gait,
+                    motion_code=motion,
+                )
+            if now < pending.stop_posture_since + MOONWALK_STOP_SETTLE:
+                return None
+        self._reject_gesture_feedback(pending, gesture)
+        return None
+
+    def _reject_gesture_feedback(self, pending, gesture):
+        feedback = self.feedback
         self._revoke(
             "原厂动作反馈异常，已请求急停",
             gesture=pending.action,
@@ -262,7 +280,6 @@ class Authority:
             expected_gait_code=gesture.continuous_gait,
             expected_motion_code=gesture.motion,
         )
-        return None
 
     def _check_transition(self, now):
         pending = self.lease.transition

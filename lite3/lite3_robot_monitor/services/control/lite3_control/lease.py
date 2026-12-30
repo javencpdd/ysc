@@ -16,6 +16,7 @@ class MotionTransition:
     sitting_since: Optional[int] = None
     stop_requested_at: Optional[int] = None
     stop_posture_since: Optional[int] = None
+    stop_standing_since: Optional[int] = None
 
 
 @dataclass

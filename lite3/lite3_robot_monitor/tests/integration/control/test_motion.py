@@ -11,7 +11,13 @@ from lite3_contracts.config import Runtime
 from lite3_contracts.envelope import sample
 from lite3_contracts.errors import Problem
 from lite3_control.audit import Audit
-from lite3_control.authority import Authority, MOONWALK_STOP_SETTLE, SITTING_SETTLE, VELOCITY_PERIOD
+from lite3_control.authority import (
+    Authority,
+    MOONWALK_STANDING_SETTLE,
+    MOONWALK_STOP_SETTLE,
+    SITTING_SETTLE,
+    VELOCITY_PERIOD,
+)
 from lite3_control.feedback import Feedback
 from lite3_control.interlock import Interlock
 from lite3_control.protocol import BY_NAME, HEARTBEAT, SOFT_STOP, preset_packets, velocity_packets
@@ -434,7 +440,11 @@ def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, run
         code = (0x21010C0B).to_bytes(4, "little")
         assert output.packets[2:] == [code + bytes(8), code + (1).to_bytes(4, "little") + bytes(4)]
         if running:
-            for pose, gait, motion in ((6, 12, 0), (6, 0, 1), (22, 0, 0)):
+            transition = [(6, 12, 0), (6, 0, 1), (22, 0, 0)]
+            if final_pose != 22:
+                # The firmware may report momentary standing before recovering through a squat.
+                transition.extend((pose, 0, 0) for pose in (6, 1, 4, 5))
+            for pose, gait, motion in transition:
                 now += 20_000_000
                 feedback.update(snapshot(now, pose=pose, gait=gait, action=motion), now)
                 authority.tick()
@@ -452,6 +462,13 @@ def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, run
             now += 20_000_000
         feedback.update(snapshot(now, pose=final_pose, gait=0), now)
         authority.tick()
+        if final_pose == 6:
+            assert authority.status(USER)["performing"] == "太空步"
+            now += MOONWALK_STANDING_SETTLE
+            authority.tick()
+            assert authority.status(USER)["performing"] == "太空步"
+            feedback.update(snapshot(now, pose=6, gait=0), now)
+            authority.tick()
         stopped = authority.status(USER)
         assert stopped["performing"] is None and not stopped["velocity_ready"]
         if final_pose in (8, 22):
@@ -460,11 +477,13 @@ def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, run
         else:
             assert stopped["last_reason"] == "太空步已停止"
             assert stopped["owned"] and stopped["heartbeat_active"] and not stopped["locked"]
+            assert SOFT_STOP not in output.packets
     finally:
         authority.close()
 
 
-def test_moonwalk_pose_22_without_explicit_stop_still_protects(tmp_path):
+@pytest.mark.parametrize("unexpected_pose", [22, 5])
+def test_moonwalk_recovery_pose_without_explicit_stop_still_protects(tmp_path, unexpected_pose):
     settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
     now = 1_000_000_000
     feedback = Feedback("loop")
@@ -483,7 +502,7 @@ def test_moonwalk_pose_22_without_explicit_stop_still_protects(tmp_path):
         authority.tick()
         assert authority.lease.transition.observed
         now += 20_000_000
-        feedback.update(snapshot(now, pose=22), now)
+        feedback.update(snapshot(now, pose=unexpected_pose), now)
         authority.tick()
         assert authority.status(USER)["locked"]
         assert output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
