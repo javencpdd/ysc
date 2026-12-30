@@ -37,6 +37,8 @@ GAIT_TOGGLE = "正常/匍匐"
 LIVE_PRESETS = (*GAITS, GAIT_TOGGLE, "原地模式", "移动模式", "自主模式", "手动模式")
 INITIALIZATION_TIMEOUT = 20 * NS
 SITTING_SETTLE = 2 * NS
+MOONWALK_STOP_SETTLE = 2 * NS
+MOONWALK_STOP_POSTURE = (22, 0, 0)
 INITIALIZATION_STATES = {
     "initialize": (UNINITIALIZED, ADJUSTING_POSTURE),
     "home": (SITTING,),
@@ -205,7 +207,7 @@ class Authority:
         self.last_reason = "已请求" + INITIALIZATION_LABELS.get(action, action) + "，等待机器人反馈"
         self._log(actor, action, self.last_reason, code=hex(preset.code), packets=[p.hex() for p in packets])
 
-    def _gesture_result(self, pending):
+    def _gesture_result(self, pending, now):
         feedback = self.feedback
         gesture = GESTURES[pending.action]
         if gesture.continuous_gait is not None:
@@ -223,6 +225,25 @@ class Authority:
                 and feedback.motion == gesture.motion
             ):
                 return None
+            # This undocumented tuple was observed after the robot exited moonwalk.
+            if (
+                pending.action == "太空步"
+                and pending.observed
+                and pending.stop_requested_at is not None
+                and (feedback.pose, feedback.gait, feedback.motion) == MOONWALK_STOP_POSTURE
+            ):
+                if pending.stop_posture_since is None:
+                    pending.stop_posture_since = now
+                    self._log(
+                        self.lease.owner,
+                        "stop_feedback",
+                        "收到未定义的太空步收尾姿态，等待静止反馈",
+                        pose_code=feedback.pose,
+                        gait_code=feedback.gait,
+                        motion_code=feedback.motion,
+                    )
+                if now < pending.stop_posture_since + MOONWALK_STOP_SETTLE:
+                    return None
         elif (feedback.pose, feedback.motion) == (gesture.pose, gesture.motion):
             pending.observed = True
             return None
@@ -256,7 +277,7 @@ class Authority:
         if feedback.pose_received <= after:
             return
         if gesture:
-            reason = self._gesture_result(pending)
+            reason = self._gesture_result(pending, now)
             if reason is None:
                 return
         elif not feedback.stationary or feedback.pose not in INITIALIZATION_PROGRESS[action]:

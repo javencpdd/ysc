@@ -11,7 +11,7 @@ from lite3_contracts.config import Runtime
 from lite3_contracts.envelope import sample
 from lite3_contracts.errors import Problem
 from lite3_control.audit import Audit
-from lite3_control.authority import Authority, SITTING_SETTLE, VELOCITY_PERIOD
+from lite3_control.authority import Authority, MOONWALK_STOP_SETTLE, SITTING_SETTLE, VELOCITY_PERIOD
 from lite3_control.feedback import Feedback
 from lite3_control.interlock import Interlock
 from lite3_control.protocol import BY_NAME, HEARTBEAT, SOFT_STOP, preset_packets, velocity_packets
@@ -404,7 +404,7 @@ def test_finite_gesture_must_start_before_rest_counts_as_completion(tmp_path, na
         authority.close()
 
 
-@pytest.mark.parametrize("running,final_pose", [(False, 6), (True, 6), (True, 8)])
+@pytest.mark.parametrize("running,final_pose", [(False, 6), (True, 6), (True, 8), (True, 22)])
 def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, running, final_pose):
     settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
     now = 1_000_000_000
@@ -434,28 +434,59 @@ def test_moonwalk_stop_waits_for_rest_and_retains_fault_protection(tmp_path, run
         code = (0x21010C0B).to_bytes(4, "little")
         assert output.packets[2:] == [code + bytes(8), code + (1).to_bytes(4, "little") + bytes(4)]
         if running:
-            now += 20_000_000
-            feedback.update(snapshot(now, gait=12, action=0), now)
+            for pose, gait, motion in ((6, 12, 0), (6, 0, 1), (22, 0, 0)):
+                now += 20_000_000
+                feedback.update(snapshot(now, pose=pose, gait=gait, action=motion), now)
+                authority.tick()
+                settling = authority.status(USER)
+                assert settling["performing"] == "太空步" and not settling["locked"]
+                assert settling["owned"] and settling["heartbeat_active"] and not settling["velocity_ready"]
+            assert output.packets[2:] == [code + bytes(8), code + (1).to_bytes(4, "little") + bytes(4)]
+        if final_pose == 22:
+            now += MOONWALK_STOP_SETTLE // 2
+            feedback.update(snapshot(now, pose=22, gait=0), now)
             authority.tick()
             assert authority.status(USER)["performing"] == "太空步"
+            now += MOONWALK_STOP_SETTLE // 2
+        else:
             now += 20_000_000
-            feedback.update(snapshot(now, pose=6, gait=0, action=1), now)
-            authority.tick()
-            settling = authority.status(USER)
-            assert settling["performing"] == "太空步" and not settling["locked"]
-            assert settling["owned"] and settling["heartbeat_active"] and not settling["velocity_ready"]
-            assert output.packets[2:] == [code + bytes(8), code + (1).to_bytes(4, "little") + bytes(4)]
-        now += 20_000_000
         feedback.update(snapshot(now, pose=final_pose, gait=0), now)
         authority.tick()
         stopped = authority.status(USER)
         assert stopped["performing"] is None and not stopped["velocity_ready"]
-        if final_pose == 8:
+        if final_pose in (8, 22):
             assert stopped["locked"] and not stopped["owned"]
             assert output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
         else:
             assert stopped["last_reason"] == "太空步已停止"
             assert stopped["owned"] and stopped["heartbeat_active"] and not stopped["locked"]
+    finally:
+        authority.close()
+
+
+def test_moonwalk_pose_22_without_explicit_stop_still_protects(tmp_path):
+    settings = dict(Runtime(settings=tmp_path).load("control"), commissioned=True)
+    now = 1_000_000_000
+    feedback = Feedback("loop")
+    latch = Interlock(tmp_path / "lock.json", "loop")
+    latch.store(False)
+    output = RecordedOutput()
+    authority = Authority(settings, output, latch, Audit(tmp_path / "audit.db"), lambda: now, feedback)
+    try:
+        feedback.update(snapshot(now), now)
+        grant = authority.handle(USER, {"action": "acquire", "confirm": True})
+        envelope = {"generation": grant["generation"], "issued_ns": now, "confirm": True}
+        authority.handle(USER, dict(envelope, action="heartbeat", seq=1))
+        authority.handle(USER, dict(envelope, action="preset", seq=2, name="太空步"))
+        now += 20_000_000
+        feedback.update(snapshot(now, gait=12, action=1), now)
+        authority.tick()
+        assert authority.lease.transition.observed
+        now += 20_000_000
+        feedback.update(snapshot(now, pose=22), now)
+        authority.tick()
+        assert authority.status(USER)["locked"]
+        assert output.packets[-2:] == [SOFT_STOP, SOFT_STOP]
     finally:
         authority.close()
 
