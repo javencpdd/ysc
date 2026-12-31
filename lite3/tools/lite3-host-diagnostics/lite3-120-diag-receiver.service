@@ -1,0 +1,22 @@
+[Unit]
+Description=Record Lite3 120 diagnostics on 103
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ysc
+SupplementaryGroups=adm
+ExecStart=/usr/bin/python3 /usr/local/lib/lite3-host-diagnostics/receive.py
+Restart=on-failure
+RestartSec=5s
+LogsDirectory=lite3-120-diagnostics
+LogsDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_NETLINK AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

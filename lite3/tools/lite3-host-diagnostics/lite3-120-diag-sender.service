@@ -1,0 +1,18 @@
+[Unit]
+Description=Forward Lite3 120 kernel logs and health samples to 103
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/lite3-host-diagnostics/send.py
+Restart=on-failure
+RestartSec=5s
+CapabilityBoundingSet=CAP_SYSLOG
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET
+
+[Install]
+WantedBy=multi-user.target

@@ -29,30 +29,24 @@ for dependency in gst-launch-1.0 python3 timeout; do
 done
 
 log() { printf '%s [rtmp-forward] %s\n' "$(date '+%F %T')" "$*"; }
-probe_tcp() {
-    timeout "$probe_timeout" python3 - "${upstream%:*}" "${upstream##*:}" "$probe_timeout" <<'PY'
-import socket
-import sys
-
-try:
-    with socket.create_connection((sys.argv[1], int(sys.argv[2])), int(sys.argv[3])):
-        pass
-except OSError:
-    sys.exit(1)
-PY
-}
 
 failures=0
 while true; do
-    if ! probe_tcp; then
+    if ! rtmp_online_mode; then
+        log "Wi-Fi left online mode. Pausing the relay."
+        exit 0
+    fi
+    if ! rtmp_probe_tcp "$upstream"; then
         ((failures += 1))
         log "TCP probe failed for $upstream ($failures/$max_connect_failures)."
         if (( failures >= max_connect_failures )); then
-            log "Upstream is unreachable; exit so systemd can retry after its configured delay."
+            log "Upstream is unreachable. The connection guard will wait for TCP access."
             exit 3
         fi
     else
         failures=0
+        # The Wi-Fi mode can change during the TCP probe.
+        rtmp_online_mode || exit 0
         log "Starting H.264 relay to $upstream."
         # The journal reports the TCP endpoint and exit status without printing stream URLs.
         gst-launch-1.0 -q -e \

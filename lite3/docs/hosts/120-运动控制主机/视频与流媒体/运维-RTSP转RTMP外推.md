@@ -1,5 +1,50 @@
 # 120 主机：RTSP 转 RTMP 推流记录
 
+最近更新于 2026-12-30
+
+## 当前部署与日常操作
+
+120 的本地相机与 RTSP 由 `rtsp_stream.service` 维护，局域网监控从 `rtsp://192.168.1.120:8554/test` 获取视频。外部 RTMP 转发由 `rtmp-forward.service` 独立管理。
+
+| 网络状态 | 外推策略 |
+| --- | --- |
+| `field` 单热点或模式未知 | 外推暂停，守护任务也不探测目标端口。运行中的外推会在下一次巡检时停止。 |
+| `online`，RTMP 目标 TCP 不通 | 外推等待。守护任务约每 30 秒探测一次，每次默认最多 5 秒。 |
+| `online`，RTMP 目标 TCP 可达 | 已启用的外推服务自动启动，并继续检查现有连接。 |
+
+每次启动都会再次核对网络模式和目标 TCP。常规连接异常由守护任务恢复。转发进程达到连续探测失败上限后退出，等待守护任务确认连接恢复。收到流才算推流验收成功，TCP 建连只是第一步。
+
+### 配置、启停与排查
+
+- 脚本安装在 `/usr/local/libexec/lite3-rtmp-forward/`。配置统一放在 120 的 `/etc/lite3/rtmp-forward.env`，权限为 root 可读写。沿用该机已有的 RTSP 与 RTMP 目标。部署其他设备时按[工具说明](../../../../tools/lite3-rtmp-forward/README.md)安装并填写现场地址。
+- 平时用 `field` 时，看到 `rtmp-forward.service` 为 `inactive` 属正常。只要 `rtmp-conn-guard.timer` 保持启用，就能在切回 `online` 且目标可达后自动恢复。
+- 需要手动停用时用 `sudo systemctl disable --now rtmp-forward.service`。只执行 `stop` 时，启用状态会使守护任务在满足条件后重新启动外推。恢复自动外推用 `sudo systemctl enable --now rtmp-forward.service`，进入联网模式后核对接收端。
+- 修改推流地址时使用 `sudoedit /etc/lite3/rtmp-forward.env`，再重启外推单元。守护任务在下一次执行时读取同一份配置。
+
+```bash
+cat /var/lib/lite3-wifi/mode
+systemctl show rtmp-forward.service -p ActiveState -p SubState -p NRestarts
+systemctl list-timers --all rtmp-conn-guard.timer
+journalctl -u rtmp-forward.service -u rtmp-conn-guard.service -n 40 --no-pager
+```
+
+### 2026-12-30 故障记录
+
+此次 120 在 `field` 模式下没有到外推目标的路由，旧脚本连续探测失败 3 次后退出，系统单元每隔 30 秒重启。现场近 15 分钟记录了 22 次重启。与此同时，从 103 请求本地 RTSP 描述得到 `200 OK` 和 H.264 视频轨。现有记录没有确定重试循环与当天热点、遥测同时消失的因果关系。
+
+更新后在 120 的单热点模式下验收，守护任务持续运行，外推重启计数停止增长。103 到 120 的 RTSP 描述仍返回 `200 OK` 和 H.264。联网恢复逻辑通过 120 上的回环和模拟进程测试，实际 RTMP 接收端待联网时验证。
+
+### 回退
+
+原有站点单元和启用状态应在升级前保存。120 本次部署的副本位于 `/var/backups/lite3-rtmp-forward/`，安装输出会记录实际目录。在维护时段停止外推与守护定时器，恢复归档的三个 systemd 单元和原启用状态，执行 `systemctl daemon-reload` 后按原运行状态启动外推服务和守护定时器。原 `/home/ysc/rtsp_stream/rtmp_forward.sh` 仍可供旧单元使用。恢复旧策略后，离线重试现象也会恢复。回退期间无需操作本地 RTSP 服务。
+
+## 历史部署记录
+
+<details>
+<summary>展开 2026-10-17 及更早的迁移与排查记录</summary>
+
+以下记录保留当时的脚本位置、行为和命令。现场操作使用上面的当前说明。
+
 > 记录时间：2026-09-09（Asia/Shanghai）；**最后更新：2026-10-17**
 > 目标主机：`ysc-f20-120`，实际 hostname 为 `ysc`
 > 本文记录已实施的转发配置与当时的实测结果。进程、端口和网络状态会变化，维护前应重新核验。
@@ -501,3 +546,5 @@ Lite3 用的是 Sunplus F1080P（1bcf:2cc8），与 M20 的 Realtek 不同款，
 - 调用链命令行禁含 `v4l2` / `push_video` / `gst-launch`（会被上游 pkill 误伤），
   一律"本地写文件 → scp → 执行脚本"。
 - 不要用 `SIGSTOP` 冻结推流进程做实验：mediamtx 会踢 publisher，`SIGCONT` 后 gst 不自恢复。
+
+</details>

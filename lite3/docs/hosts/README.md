@@ -6,6 +6,8 @@
 
 > **2026-12-31 真机复核**：通过 SSH 只读登录 103（`ysc@192.168.1.103`，hostname `lite`）与 120（`ysc@192.168.1.120`，hostname `ysc`）确认当前状态。最重要变化：103 现为 **ROS1（Noetic）+ `transfer.service` active**（2026-09 审计时为 ROS2/Foxy + `transfer_ros2` active），镜像 **v3.3.0**，`lite_cog_ros2/system/map/` 地图文件齐全；120 未安装官方 `robot_server` / SDK 组件。差异摘要见 [103 README](103-感知导航主机/README.md) 与 [120 README](120-运动控制主机/README.md)「官方基线对照」节。下文「跨主机基线」保留 2026-09 采集口径，冲突处以真机复核为准。
 
+> [103 ROS1 静止联测](103-感知导航主机/ROS1静止联测.md)记录了 12 月 31 日的里程、TF、心跳、Livox 整包和安装核对。镜像、两代厂商入口与接口照片共同支持按 MID-360S 准备，实物型号与外参仍待核实。不能按 `.201` 地址直接认定 C16。
+
 ## 主机分组
 
 | 目录 | 实际 hostname | 角色 | 入口 |
@@ -35,7 +37,7 @@
 两机在 `192.168.1.0/24` 业务网互补，控制链与视频链各一条：
 
 ```
-103（lite）  传感器 / ROS2 Transfer / 定位导航资产
+103（lite）  传感器 / ROS1 Transfer（2026-12-31） / 定位导航资产
   ├─ 状态：UDP 103:43897  <->  120:43893（jy_exe 收控制、回状态）
   └─ 视频：拉 rtsp://192.168.1.120:8554/test
 120（ysc）   jy_exe（运动控制）+ rtsp_stream（MediaMTX + 相机）+ track（视觉跟随）
@@ -56,7 +58,7 @@
 3. 103 采集时**无默认路由**，出网依赖 120 的 `MASQUERADE`（`host_start2.sh` 开机恢复，存在窗口期）；
 4. 120 热点是 NetworkManager `shared/NAT`，**不要并行启动 hostapd / 系统 dnsmasq**；
 5. 120 有两个已启用但失败的服务（`jy_rl`、`lora`，路径缺失），未明确用途前别删别补；
-6. 103 只有 `transfer_ros2` 自启，导航/建图/传感器需按序手工 bring-up；
+6. 103 在 2026-09 使用 `transfer_ros2` 自启。2026-12-31 复核时改为 ROS1 的 `transfer.service`。雷达 UDP 推流、ROS 话题发布与导航进程要分别核对。
 7. **地图与 IP 被硬编码**（`lite3.yaml`/`lite3.pcd`、`.103/.120`、UDP 端口），改地址要两端同步审计。
 
 ### 操作红线
@@ -65,7 +67,7 @@
 |---|---|---|
 | 机器人服务变更 | 先记 `systemctl status`、`ip route`、`ss -lntup`，在维护窗口操作 | 把 MotionSDK 示例、`jy_exe` 恢复脚本当"无副作用"的测试工具 |
 | 120 网络/热点 | 备份 NM profile、路由、iptables，备好串口/本地回退 | flush 防火墙、关 `ip_forward`、把 `p2p0` 改成普通 STA、建 bridge |
-| 103 ROS | 先确认 Foxy/Noetic 与 `transfer_ros2` 状态 | 因非交互 shell 找不到 `ros2` 就断定 ROS 没装 |
+| 103 ROS | 分开核对当前 shell、两套 transfer 服务和实际话题 | 因非交互 shell 找不到 `ros2` 就断定 ROS 没装 |
 | 地图更新 | YAML/PGM 与 PCD 成对保存版本 | 直接跑会覆盖 `lite3` 地图的脚本 |
 | 存储清理 | 先确认 ROS 构建产物、地图、日志、容器用途 | 因目录名相似删错 `/home/user` 与 `/home/ysc` 的副本 |
 

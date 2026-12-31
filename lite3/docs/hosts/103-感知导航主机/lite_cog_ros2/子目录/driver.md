@@ -22,11 +22,14 @@
 
 - DriverNode 管理 ROS 节点，LdsLidar 对接 SDK 数据接收，Lddc 按格式发布缓存点云和 IMU。
 - SDK 入口在 `Livox_SDK2/include/livox_lidar_api.h`：LivoxLidarSdkInit/Start/Uninit、SetLivoxLidarPointCloudCallBack、SetLivoxLidarImuDataCallback；sdk_core 负责设备、命令、网络线程和数据分发。
-- 当前 MID360s launch：xfer_format=0（PointCloud2）、multi_topic=0、publish_freq=10.0、frame_id=rslidar。
+- 103 的 ROS2 工作区笔记记录 MID360s launch 使用 xfer_format=0（PointCloud2）、multi_topic=0、publish_freq=10.0、frame_id=rslidar。开发机 `ros1-slam` 的同名 ROS2 文件为 xfer_format=1 和 livox_frame，ROS1 文件为 0 和 rslidar。两份 ROS2 文件需按各自工作区区分，不能互相推断部署内容。
 - `/livox/lidar` 重映射为 `/rslidar_points`；IMU 保持 `/livox/imu`，**不是 transfer 的 /imu/data**。
 - SDK 配置：host_ip=192.168.1.103，雷达 IP=192.168.1.201；设备端口 56100～56500，主机端 56101～56501。
-- SDK 外参含 pitch=18.0、x=187、z=400，单位应按 SDK 协议处理；不能把该值直接当作 ROS 米制 TF。launch 同时发布全零 `base_link → rslidar`，需结合 SDK 是否已应用外参理解。
+- `Mid360s` 段和文件选择与 v3.3.0 镜像变更一致。开发机源码的 `lidar_summary_info.lidar_type=8` 是 Livox 协议位，MID360 和 HAP 的配置也为 8。确认 S 型应另查设备信息 `dev_type`。
+- SDK 外参含 pitch=18.0、x=187、z=400。开发机对照源码 `src/comm/pub_handler.cpp` 的高精度直角坐标软件补偿分支按度旋转、加毫米平移、再转米。103 的 ROS2 笔记还记录全零 `base_link → rslidar`。实际处理需核对该机加载的驱动及输入点云。项目被动 ROS1 接收路径不使用这些安装参数。
 - 主 ROS2 发布链未发现自定义服务端；改变 SDK 设备配置与发布 ROS 参数不是同一操作。
+
+> [2026-12-31 的 ROS1 静止联测](../../ROS1静止联测.md)在上述 Livox 端口接到点云与内置 IMU。点云 CRC 字段为零，IMU 校验通过。以下 C16 配置与 Livox 使用相同的设备 IP，配置文件本身无法确认实装型号。ROS2 launch 中的安装补偿与静态 TF 也不能直接沿用到 ROS1 原始点云。
 
 ## 3. 雷神 C16 主链
 

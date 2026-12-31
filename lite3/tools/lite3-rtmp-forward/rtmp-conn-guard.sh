@@ -10,14 +10,6 @@ fi
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/rtmp-target.sh"
 SERVICE=$1
-if (( $# == 2 )); then
-  UPSTREAM=$(rtmp_ipv4_endpoint "$2") || exit 2
-else
-  if ! UPSTREAM=$(rtmp_target_endpoint "${RTMP_TARGET_URL:-}"); then
-    echo "Set RTMP_TARGET_URL in the relay configuration or specify the IPv4 endpoint." >&2
-    exit 2
-  fi
-fi
 STATE_DIR=${STATE_DIR:-/var/lib/rtmp-conn-guard}
 LOG_FILE=${LOG_FILE:-/var/log/rtmp-conn-guard.log}
 CWND_ZOMBIE=${CWND_ZOMBIE:-3}
@@ -50,12 +42,41 @@ read_counter() {
 }
 
 now=$(date +%s)
-last=$(read_counter "$cooldown_file")
-if (( now - last < COOLDOWN )); then exit 0; fi
-if ! systemctl is-active --quiet "$SERVICE"; then
+state=$(systemctl show -p ActiveState --value "$SERVICE")
+if ! rtmp_online_mode; then
   printf '0\n' > "$bad_file"
+  case "$state" in
+    active|activating|reloading) systemctl stop --no-block "$SERVICE" ;;
+  esac
   exit 0
 fi
+
+if (( $# == 2 )); then
+  UPSTREAM=$(rtmp_ipv4_endpoint "$2") || exit 2
+elif ! UPSTREAM=$(rtmp_target_endpoint "${RTMP_TARGET_URL:-}"); then
+  echo "Set RTMP_TARGET_URL in the relay configuration or specify the IPv4 endpoint." >&2
+  exit 2
+fi
+
+# An offline or unreachable relay should remain idle. A skipped/failed
+# activation is retried only when external TCP has become reachable.
+case "$state" in
+  inactive|failed)
+    printf '0\n' > "$bad_file"
+    if [[ $state == failed && $(systemctl show -p ExecMainStatus --value "$SERVICE") == 2 ]]; then
+      exit 0
+    fi
+    if systemctl is-enabled --quiet "$SERVICE" && rtmp_probe_tcp "$UPSTREAM"; then
+      systemctl start --no-block "$SERVICE"
+    fi
+    exit 0
+    ;;
+  active) ;;
+  *) exit 0 ;;
+esac
+
+last=$(read_counter "$cooldown_file")
+if (( now - last < COOLDOWN )); then exit 0; fi
 
 # ss can write TCP stats on a continuation line. Compare the exact peer field.
 if ! sockets=$(ss -H -4 -tni); then
